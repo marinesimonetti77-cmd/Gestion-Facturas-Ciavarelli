@@ -45,6 +45,7 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
 }) => {
   const [editingMonthKey, setEditingMonthKey] = useState<string | null>(null);
   const [editFormData, setEditFormData] = useState<Partial<MonthlyLiquidationSchedule>>({});
+  const [activeBannerMonth, setActiveBannerMonth] = useState<'2026-11' | '2026-10'>('2026-11');
 
   const handleStartEdit = (sched: MonthlyLiquidationSchedule) => {
     setEditingMonthKey(sched.monthKey);
@@ -66,7 +67,30 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
   const totalRegisteredCollections = schedules.reduce((acc, s) => acc + s.registeredCollections, 0);
   const totalEstimatedLiquidations = schedules.reduce((acc, s) => acc + s.estimatedLiquidationsAmount, 0);
 
-  // October specific calculation
+  // November specific calculation (Fac 301, 302, 303)
+  const novInvoices = invoices.filter(
+    i =>
+      i.expectedCollectionDate?.includes('2026-11') ||
+      i.issueDate?.includes('2026-11') ||
+      i.invoiceNumber?.includes('301') ||
+      i.invoiceNumber?.includes('302') ||
+      i.invoiceNumber?.includes('303') ||
+      i.id === 'inv-afip-301' ||
+      i.id === 'inv-afip-302' ||
+      i.id === 'inv-afip-303'
+  );
+  const novPendingInvoices = novInvoices.filter(i => i.status !== 'COBRADA');
+  const novPendingTotal = novPendingInvoices.reduce(
+    (acc, i) => acc + (typeof i.pendingAmount === 'number' ? i.pendingAmount : Number(i.totalAmount) || 0),
+    0
+  );
+  const novCollectedInvoices = novInvoices.filter(i => i.status === 'COBRADA');
+  const novCollectedTotal = novCollectedInvoices.reduce(
+    (acc, i) => acc + (Number(i.collectedAmount) || Number(i.totalAmount) || 0),
+    0
+  );
+
+  // October specific calculation (Fac 293, 294, 295)
   const octInvoices = invoices.filter(
     i =>
       i.expectedCollectionDate?.includes('2026-10') ||
@@ -89,9 +113,11 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
     0
   );
 
-  const inv293 = invoices.find(i => i.id === 'inv-afip-293' || i.invoiceNumber?.includes('293'));
-  const inv294 = invoices.find(i => i.id === 'inv-afip-294' || i.invoiceNumber?.includes('294'));
-  const inv295 = invoices.find(i => i.id === 'inv-afip-295' || i.invoiceNumber?.includes('295'));
+  const displayedInvoices = activeBannerMonth === '2026-11' ? novInvoices : octInvoices;
+  const displayedPendingTotal = activeBannerMonth === '2026-11' ? novPendingTotal : octPendingTotal;
+  const displayedCollectedTotal = activeBannerMonth === '2026-11' ? novCollectedTotal : octCollectedTotal;
+  const displayedPendingInvoices = activeBannerMonth === '2026-11' ? novPendingInvoices : octPendingInvoices;
+  const isBannerNov = activeBannerMonth === '2026-11';
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -133,8 +159,8 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
         <div className="bg-cyan-950/30 border border-cyan-800/60 rounded-xl p-4 flex items-start gap-3 text-cyan-200 text-xs leading-relaxed">
           <Info className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
           <div>
-            <span className="font-bold text-white block mb-0.5">Regla de liquidación y cobro:</span>
-            La factura cargada se considera pendiente hasta que registres el cobro. El pago esperado es el día 20 del mes de emisión de la factura; por ejemplo, las facturas emitidas el 06/10 se cobran este <strong>20 de Octubre (20/10)</strong>.
+            <span className="font-bold text-white block mb-0.5">Criterio de liquidación y cobro:</span>
+            La factura cargada se considera pendiente hasta que registres el cobro. El pago esperado es el día 20 del mes de emisión de la factura; por ejemplo, las facturas oficiales emitidas el 10/11 (Fac 301, 302 y 303) tienen fecha límite de cobro este <strong>20 de Noviembre (20/11)</strong> por un total de <strong>$ 327.841,72</strong>.
           </div>
         </div>
       </div>
@@ -147,34 +173,34 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
             {formatCurrency(totalWithdrawnCollected, currency)}
           </span>
           <span className="text-[10px] text-emerald-500 mt-1 block">
-            {octPendingTotal === 0 && octCollectedTotal > 0
-              ? 'Julio, Agosto, Septiembre y Octubre liquidados ✓'
-              : 'Julio, Agosto y Septiembre liquidados'}
+            {novPendingTotal === 0 && novCollectedTotal > 0
+              ? 'Julio a Noviembre liquidados y cobrados ✓'
+              : 'Liquidaciones oficiales cobradas'}
           </span>
         </div>
 
         <div className={`rounded-xl p-4 shadow-md relative overflow-hidden border ${
-          octPendingTotal === 0
+          novPendingTotal === 0
             ? 'bg-gradient-to-b from-emerald-950/40 to-slate-900 border-emerald-500/70'
             : 'bg-gradient-to-b from-amber-950/30 to-slate-900 border-amber-500/70'
         }`}>
           <div className="flex items-center justify-between">
-            <span className={`text-[11px] font-bold block ${octPendingTotal === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-              Pendiente de Cobro · Octubre
+            <span className={`text-[11px] font-bold block ${novPendingTotal === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+              Pendiente de Cobro · Noviembre
             </span>
             <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded font-mono ${
-              octPendingTotal === 0 ? 'bg-emerald-500 text-slate-950' : 'bg-amber-500 text-slate-950'
+              novPendingTotal === 0 ? 'bg-emerald-500 text-slate-950' : 'bg-amber-500 text-slate-950'
             }`}>
-              {octPendingTotal === 0 ? 'AL DÍA ✓' : 'Vto 20/10'}
+              {novPendingTotal === 0 ? 'AL DÍA ✓' : 'Vto 20/11'}
             </span>
           </div>
-          <span className={`text-xl font-black font-mono mt-1 block ${octPendingTotal === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-            {formatCurrency(octPendingTotal, currency)}
+          <span className={`text-xl font-black font-mono mt-1 block ${novPendingTotal === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+            {formatCurrency(novPendingTotal, currency)}
           </span>
-          <span className={`text-[10px] mt-1 block font-medium ${octPendingTotal === 0 ? 'text-emerald-200/90' : 'text-amber-200/90'}`}>
-            {octPendingTotal === 0
-              ? `✓ Cobrado: ${formatCurrency(octCollectedTotal, currency)} (100% cobrado)`
-              : `${octPendingInvoices.length} facturas pendientes de cobro`}
+          <span className={`text-[10px] mt-1 block font-medium ${novPendingTotal === 0 ? 'text-emerald-200/90' : 'text-amber-200/90'}`}>
+            {novPendingTotal === 0
+              ? `✓ Cobrado: ${formatCurrency(novCollectedTotal, currency)} (100% cobrado)`
+              : `${novPendingInvoices.length} facturas pendientes (Total: $ 327.841,72)`}
           </span>
         </div>
 
@@ -183,7 +209,7 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
           <span className="text-xl font-bold text-cyan-300 font-mono mt-1 block">
             {formatCurrency(totalEstimatedLiquidations, currency)}
           </span>
-          <span className="text-[10px] text-cyan-400 mt-1 block">Octubre y Diciembre 2026</span>
+          <span className="text-[10px] text-cyan-400 mt-1 block">Noviembre y Diciembre 2026</span>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm">
@@ -195,20 +221,20 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
         </div>
       </div>
 
-      {/* BANNER DESTACADO: Vencimiento de Cobro Día 20 de Octubre */}
+      {/* BANNER DESTACADO: Vencimiento de Cobro Día 20 con selector de mes */}
       <div className={`border-2 rounded-2xl p-5 shadow-xl space-y-4 ${
-        octPendingTotal === 0
+        displayedPendingTotal === 0
           ? 'bg-gradient-to-r from-emerald-950/80 via-slate-900 to-slate-900 border-emerald-500/80'
           : 'bg-gradient-to-r from-amber-950/80 via-slate-900 to-slate-900 border-amber-500/90'
       }`}>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div className={`p-3 rounded-xl border shrink-0 shadow-sm ${
-              octPendingTotal === 0
+              displayedPendingTotal === 0
                 ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
                 : 'bg-amber-500/20 border-amber-500/50 text-amber-300'
             }`}>
-              {octPendingTotal === 0 ? (
+              {displayedPendingTotal === 0 ? (
                 <CheckCircle2 className="w-7 h-7 text-emerald-400" />
               ) : (
                 <Clock className="w-7 h-7 text-amber-400 animate-pulse" />
@@ -217,41 +243,79 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded font-mono ${
-                  octPendingTotal === 0 ? 'bg-emerald-500 text-slate-950' : 'bg-amber-500 text-slate-950'
+                  displayedPendingTotal === 0 ? 'bg-emerald-500 text-slate-950' : 'bg-amber-500 text-slate-950'
                 }`}>
-                  {octPendingTotal === 0 ? '✓ AL DÍA · COBRANZA COMPLETA' : '🚨 COBRO PENDIENTE DÍA 20'}
+                  {displayedPendingTotal === 0 ? '✓ AL DÍA · COBRANZA COMPLETA' : '🚨 COBRO PENDIENTE DÍA 20'}
                 </span>
-                <span className={`text-xs font-bold ${octPendingTotal === 0 ? 'text-emerald-200' : 'text-amber-200'}`}>
-                  Mes en Curso: Octubre 2026 (20/10/2026)
+                <span className={`text-xs font-bold ${displayedPendingTotal === 0 ? 'text-emerald-200' : 'text-amber-200'}`}>
+                  {isBannerNov ? 'Mes en Curso: Noviembre 2026 (20/11/2026)' : 'Mes Anterior: Octubre 2026 (20/10/2026)'}
                 </span>
               </div>
               <h3 className="text-lg font-black text-white mt-1">
-                {octPendingTotal === 0 ? (
+                {displayedPendingTotal === 0 ? (
                   <>
-                    Todas las facturas de Octubre han sido cobradas:{' '}
+                    Todas las facturas de {isBannerNov ? 'Noviembre' : 'Octubre'} han sido cobradas:{' '}
                     <span className="text-emerald-400 font-mono text-xl font-black">
-                      {formatCurrency(octCollectedTotal, currency)}
+                      {formatCurrency(displayedCollectedTotal, currency)}
                     </span>
                   </>
                 ) : (
                   <>
-                    Pendiente de Cobro para este 20/10/2026:{' '}
+                    Pendiente de Cobro para el {isBannerNov ? '20/11/2026' : '20/10/2026'}:{' '}
                     <span className="text-amber-300 font-mono text-xl font-black">
-                      {formatCurrency(octPendingTotal, currency)}
+                      {formatCurrency(displayedPendingTotal, currency)}
                     </span>
                   </>
                 )}
               </h3>
               <p className="text-xs text-slate-300 mt-0.5">
-                Facturas A oficiales emitidas ante AFIP/ARCA vinculadas a prestaciones de Cirugía General y liquidaciones sanatoriales:
+                {isBannerNov
+                  ? '3 Facturas A emitidas el 10/11 con sus liquidaciones sanatoriales oficiales (Fac 301, 302 y 303):'
+                  : 'Facturas A emitidas ante AFIP/ARCA vinculadas a prestaciones de Octubre (Fac 293, 294 y 295):'}
               </p>
             </div>
           </div>
+
+          {/* Month Switcher Pills */}
+          <div className="flex items-center gap-2 self-start md:self-center bg-slate-950/80 p-1.5 rounded-xl border border-slate-800 shrink-0">
+            <button
+              onClick={() => setActiveBannerMonth('2026-11')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                activeBannerMonth === '2026-11'
+                  ? 'bg-amber-500 text-slate-950 shadow-md ring-1 ring-amber-300'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Noviembre (20/11)</span>
+              {novPendingTotal > 0 && (
+                <span className="ml-1 px-1.5 py-0.2 rounded bg-amber-950 text-amber-200 text-[10px] font-mono">
+                  {novPendingInvoices.length}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setActiveBannerMonth('2026-10')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                activeBannerMonth === '2026-10'
+                  ? 'bg-amber-500 text-slate-950 shadow-md ring-1 ring-amber-300'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Octubre (20/10)</span>
+              {octPendingTotal > 0 && (
+                <span className="ml-1 px-1.5 py-0.2 rounded bg-amber-950 text-amber-200 text-[10px] font-mono">
+                  {octPendingInvoices.length}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
-        {/* Detalle Dinámico de las Facturas de Octubre */}
+        {/* Detalle Dinámico de las Facturas del Mes Seleccionado */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-1">
-          {octInvoices.map(inv => {
+          {displayedInvoices.map(inv => {
             const isCobrada = inv.status === 'COBRADA';
             return (
               <div
@@ -315,7 +379,9 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
                       {isCobrada ? 'Cobrada:' : 'Vto. para el Cobro:'}
                     </span>
                     <span className={`font-mono ${isCobrada ? 'text-emerald-300' : 'text-amber-300'}`}>
-                      {isCobrada ? (inv.actualCollectionDate || '20/10/2026') : (inv.expectedCollectionDate || '20/10/2026')}
+                      {isCobrada
+                        ? (inv.actualCollectionDate || inv.expectedCollectionDate)
+                        : (inv.expectedCollectionDate || (isBannerNov ? '20/11/2026' : '20/10/2026'))}
                     </span>
                   </div>
                 </div>
@@ -509,14 +575,17 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
           {schedules.map(sched => {
             const isEditing = editingMonthKey === sched.monthKey;
             const hasActivity = sched.expectedPaymentDay20 > 0 || sched.pendingCollection > 0 || sched.withdrawnCollected > 0 || sched.estimatedLiquidationsCount > 0;
+            const isCurrentMonthNov = sched.monthKey === '2026-11';
             const isCurrentMonthOct = sched.monthKey === '2026-10';
 
             return (
               <div
                 key={sched.monthKey}
                 className={`border rounded-2xl p-5 shadow-sm transition flex flex-col justify-between space-y-4 ${
-                  isCurrentMonthOct
+                  isCurrentMonthNov
                     ? 'border-2 border-amber-500/90 bg-gradient-to-b from-amber-950/40 to-slate-900 shadow-lg shadow-amber-500/10 ring-1 ring-amber-400/40'
+                    : isCurrentMonthOct
+                    ? 'border border-cyan-700/80 bg-gradient-to-b from-cyan-950/30 to-slate-900'
                     : hasActivity
                     ? 'border-slate-700 bg-slate-900/90'
                     : 'border-slate-800/80 bg-slate-900/40 opacity-80'
@@ -529,14 +598,19 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
                       <h4 className="text-base font-bold text-white capitalize">
                         {sched.monthLabel}
                       </h4>
-                      {isCurrentMonthOct && (
+                      {isCurrentMonthNov && (
                         <span className="text-[10px] font-black uppercase tracking-wider bg-amber-500 text-slate-950 px-2 py-0.5 rounded font-mono shadow-xs">
-                          MES ACTUAL · VTO 20/10
+                          MES ACTUAL · VTO 20/11
+                        </span>
+                      )}
+                      {isCurrentMonthOct && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-cyan-950 text-cyan-300 border border-cyan-700 px-2 py-0.5 rounded font-mono">
+                          OCTUBRE (20/10)
                         </span>
                       )}
                     </div>
                     {sched.notes && (
-                      <span className={`text-[11px] font-medium block mt-0.5 ${isCurrentMonthOct ? 'text-amber-200' : 'text-purple-300'}`}>
+                      <span className={`text-[11px] font-medium block mt-0.5 ${isCurrentMonthNov ? 'text-amber-200' : isCurrentMonthOct ? 'text-cyan-200' : 'text-purple-300'}`}>
                         {sched.notes}
                       </span>
                     )}
@@ -592,9 +666,9 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
                       </span>
                     </div>
 
-                    <div className={`flex justify-between items-center ${isCurrentMonthOct ? 'bg-amber-950/40 p-2 rounded-lg border border-amber-500/40 -mx-1' : 'text-slate-300'}`}>
-                      <span className={`${isCurrentMonthOct ? 'text-amber-300 font-bold' : 'text-slate-400 font-semibold'}`}>Pendiente de cobro:</span>
-                      <span className={`font-mono font-black ${isCurrentMonthOct ? 'text-amber-300 text-sm' : sched.pendingCollection > 0 ? 'text-amber-400 font-bold' : 'text-slate-500'}`}>
+                    <div className={`flex justify-between items-center ${(isCurrentMonthNov || isCurrentMonthOct) && sched.pendingCollection > 0 ? 'bg-amber-950/40 p-2 rounded-lg border border-amber-500/40 -mx-1' : 'text-slate-300'}`}>
+                      <span className={`${(isCurrentMonthNov || isCurrentMonthOct) && sched.pendingCollection > 0 ? 'text-amber-300 font-bold' : 'text-slate-400 font-semibold'}`}>Pendiente de cobro:</span>
+                      <span className={`font-mono font-black ${(isCurrentMonthNov || isCurrentMonthOct) && sched.pendingCollection > 0 ? 'text-amber-300 text-sm' : sched.pendingCollection > 0 ? 'text-amber-400 font-bold' : 'text-slate-500'}`}>
                         {formatCurrency(sched.pendingCollection, currency)}
                       </span>
                     </div>

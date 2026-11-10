@@ -58,7 +58,8 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [selectedInsurance, setSelectedInsurance] = useState<string>('ALL');
-  const [quickFilter, setQuickFilter] = useState<'ALL' | 'PENDING_OCT' | 'OCT_ALL' | 'COLLECTED'>('ALL');
+  const [quickFilter, setQuickFilter] = useState<'ALL' | 'PENDING_NOV' | 'NOV_ALL' | 'PENDING_OCT' | 'OCT_ALL' | 'COLLECTED'>('ALL');
+  const [activeBannerCycle, setActiveBannerCycle] = useState<'2026-11' | '2026-10'>('2026-11');
 
   const insurancesList = useMemo(() => {
     const set = new Set<string>();
@@ -67,6 +68,49 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
     });
     return Array.from(set);
   }, [invoices]);
+
+  // November 20 collections (Fac 301, 302, 303)
+  const novemberPendingInvoices = useMemo(() => {
+    return invoices.filter(
+      i =>
+        i.status !== 'COBRADA' &&
+        (i.expectedCollectionDate?.includes('2026-11') ||
+          i.issueDate?.includes('2026-11') ||
+          i.invoiceNumber?.includes('301') ||
+          i.invoiceNumber?.includes('302') ||
+          i.invoiceNumber?.includes('303') ||
+          i.id === 'inv-afip-301' ||
+          i.id === 'inv-afip-302' ||
+          i.id === 'inv-afip-303')
+    );
+  }, [invoices]);
+
+  const novemberAllInvoices = useMemo(() => {
+    return invoices.filter(
+      i =>
+        i.expectedCollectionDate?.includes('2026-11') ||
+        i.issueDate?.includes('2026-11') ||
+        i.invoiceNumber?.includes('301') ||
+        i.invoiceNumber?.includes('302') ||
+        i.invoiceNumber?.includes('303') ||
+        i.id === 'inv-afip-301' ||
+        i.id === 'inv-afip-302' ||
+        i.id === 'inv-afip-303'
+    );
+  }, [invoices]);
+
+  const novemberPendingTotal = useMemo(() => {
+    return novemberPendingInvoices.reduce(
+      (acc, i) => acc + (typeof i.pendingAmount === 'number' ? i.pendingAmount : Number(i.totalAmount) || 0),
+      0
+    );
+  }, [novemberPendingInvoices]);
+
+  const novemberCollectedTotal = useMemo(() => {
+    return novemberAllInvoices
+      .filter(i => i.status === 'COBRADA')
+      .reduce((acc, i) => acc + (Number(i.collectedAmount) || Number(i.totalAmount) || 0), 0);
+  }, [novemberAllInvoices]);
 
   // Specific calculation for October 20 collections
   const octoberPendingInvoices = useMemo(() => {
@@ -114,7 +158,30 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
   const filteredInvoices = useMemo(() => {
     const list = invoices.filter(inv => {
       // Quick tab filter
-      if (quickFilter === 'PENDING_OCT') {
+      if (quickFilter === 'PENDING_NOV') {
+        const isNov =
+          inv.status !== 'COBRADA' &&
+          (inv.expectedCollectionDate?.includes('2026-11') ||
+            inv.issueDate?.includes('2026-11') ||
+            inv.invoiceNumber?.includes('301') ||
+            inv.invoiceNumber?.includes('302') ||
+            inv.invoiceNumber?.includes('303') ||
+            inv.id === 'inv-afip-301' ||
+            inv.id === 'inv-afip-302' ||
+            inv.id === 'inv-afip-303');
+        if (!isNov) return false;
+      } else if (quickFilter === 'NOV_ALL') {
+        const isNov =
+          inv.expectedCollectionDate?.includes('2026-11') ||
+          inv.issueDate?.includes('2026-11') ||
+          inv.invoiceNumber?.includes('301') ||
+          inv.invoiceNumber?.includes('302') ||
+          inv.invoiceNumber?.includes('303') ||
+          inv.id === 'inv-afip-301' ||
+          inv.id === 'inv-afip-302' ||
+          inv.id === 'inv-afip-303';
+        if (!isNov) return false;
+      } else if (quickFilter === 'PENDING_OCT') {
         const isOct =
           inv.status !== 'COBRADA' &&
           (inv.expectedCollectionDate?.includes('2026-10') ||
@@ -294,161 +361,166 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
         </div>
       </div>
 
-      {/* Banner Destacado: Cobranzas de Octubre 2026 */}
-      {octoberPendingInvoices.length > 0 ? (
-        <div className="bg-gradient-to-r from-amber-950/60 via-slate-900 to-slate-900 border-2 border-amber-500/80 rounded-2xl p-5 shadow-xl relative overflow-hidden">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="p-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 shrink-0 mt-0.5 shadow-sm">
-                <Clock className="w-6 h-6 text-amber-400 animate-pulse" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-500 text-slate-950 px-2 py-0.5 rounded font-mono">
-                    Vto. Cobro Día 20
-                  </span>
-                  <span className="text-xs text-amber-200 font-semibold">
-                    Mes en Curso · Octubre 2026
-                  </span>
-                </div>
-                <h3 className="text-base sm:text-lg font-bold text-white">
-                  Pendiente de Cobro para el 20/10/2026: <span className="text-amber-300 font-mono font-black">{formatCurrency(octoberPendingTotal, currency)}</span>
-                </h3>
-                <p className="text-xs text-slate-300 max-w-2xl">
-                  Se emitieron <strong>{octoberPendingInvoices.length} Facturas A con CAE ARCA/AFIP</strong> por prestaciones médicas y cirugías, con fecha límite de cobro para este <strong>20 de Octubre</strong>:
-                </p>
+      {/* Banner Destacado: Cobranzas de Noviembre / Octubre 2026 con selector */}
+      {(() => {
+        const isNov = activeBannerCycle === '2026-11';
+        const pendingInvs = isNov ? novemberPendingInvoices : octoberPendingInvoices;
+        const allCycleInvs = isNov ? novemberAllInvoices : octoberAllInvoices;
+        const pendingTotal = isNov ? novemberPendingTotal : octoberPendingTotal;
+        const collectedTotal = isNov ? novemberCollectedTotal : octoberCollectedTotal;
+        const isPending = pendingTotal > 0;
 
-                {/* Sub-tarjetas de facturas de Octubre Pendientes */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2">
-                  {octoberPendingInvoices.map(inv => (
-                    <div
-                      key={inv.id}
-                      className="bg-slate-950/90 border border-amber-500/40 rounded-xl p-3 flex flex-col justify-between space-y-2 shadow-sm"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
+        return (
+          <div className={`border-2 rounded-2xl p-5 shadow-xl relative overflow-hidden space-y-4 ${
+            isPending
+              ? 'bg-gradient-to-r from-amber-950/60 via-slate-900 to-slate-900 border-amber-500/80'
+              : 'bg-gradient-to-r from-emerald-950/70 via-slate-900 to-slate-900 border-emerald-500/80'
+          }`}>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className={`p-2.5 rounded-xl border shrink-0 mt-0.5 shadow-sm ${
+                  isPending
+                    ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                    : 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                }`}>
+                  {isPending ? (
+                    <Clock className="w-6 h-6 text-amber-400 animate-pulse" />
+                  ) : (
+                    <CheckCircle2 className="w-6 h-6 text-emerald-400" />
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded font-mono ${
+                      isPending ? 'bg-amber-500 text-slate-950' : 'bg-emerald-500 text-slate-950'
+                    }`}>
+                      {isPending ? 'Vto. Cobro Día 20' : '✓ AL DÍA · COBRANZA COMPLETA'}
+                    </span>
+                    <span className={`text-xs font-semibold ${isPending ? 'text-amber-200' : 'text-emerald-200'}`}>
+                      {isNov ? 'Mes en Curso · Noviembre 2026 (20/11)' : 'Mes Anterior · Octubre 2026 (20/10)'}
+                    </span>
+                  </div>
+
+                  <h3 className="text-base sm:text-lg font-bold text-white">
+                    {isPending ? (
+                      <>
+                        Pendiente de Cobro para el {isNov ? '20/11/2026' : '20/10/2026'}:{' '}
+                        <span className="text-amber-300 font-mono font-black">{formatCurrency(pendingTotal, currency)}</span>
+                      </>
+                    ) : (
+                      <>
+                        Todas las facturas de {isNov ? 'Noviembre' : 'Octubre'} han sido cobradas:{' '}
+                        <span className="text-emerald-300 font-mono font-black">{formatCurrency(collectedTotal, currency)}</span>
+                      </>
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-300 max-w-2xl">
+                    {isNov
+                      ? '3 Facturas A oficiales emitidas el 10/11 con sus liquidaciones sanatoriales (Fac 301, 302 y 303):'
+                      : 'Facturas A emitidas ante AFIP/ARCA vinculadas a prestaciones de Octubre (Fac 293, 294 y 295):'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Cycle Selector Pills */}
+              <div className="flex items-center gap-2 self-start lg:self-center bg-slate-950/80 p-1.5 rounded-xl border border-slate-800 shrink-0">
+                <button
+                  onClick={() => {
+                    setActiveBannerCycle('2026-11');
+                    setQuickFilter('ALL');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                    activeBannerCycle === '2026-11'
+                      ? 'bg-amber-500 text-slate-950 shadow-md ring-1 ring-amber-300'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Noviembre (20/11)</span>
+                  {novemberPendingTotal > 0 && (
+                    <span className="ml-1 px-1.5 py-0.2 rounded bg-amber-950 text-amber-200 text-[10px] font-mono">
+                      {novemberPendingInvoices.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={() => {
+                    setActiveBannerCycle('2026-10');
+                    setQuickFilter('ALL');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+                    activeBannerCycle === '2026-10'
+                      ? 'bg-amber-500 text-slate-950 shadow-md ring-1 ring-amber-300'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Octubre (20/10)</span>
+                  {octoberPendingTotal > 0 && (
+                    <span className="ml-1 px-1.5 py-0.2 rounded bg-amber-950 text-amber-200 text-[10px] font-mono">
+                      {octoberPendingInvoices.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Sub-tarjetas de facturas del ciclo */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+              {allCycleInvs.map(inv => {
+                const isCobrada = inv.status === 'COBRADA';
+                return (
+                  <div
+                    key={inv.id}
+                    className={`bg-slate-950/90 border rounded-xl p-3 flex flex-col justify-between space-y-2 shadow-sm ${
+                      isCobrada ? 'border-emerald-500/40 ring-1 ring-emerald-500/20' : 'border-amber-500/50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5">
                           <span className="font-mono text-xs font-bold text-cyan-400">
                             {inv.invoiceNumber}
                           </span>
-                          <h4 className="text-xs font-bold text-white mt-0.5">
-                            {inv.patientName}
-                          </h4>
-                          <span className="text-[11px] text-slate-400 block">
-                            {inv.insuranceProvider} · {inv.clinic}
-                          </span>
-                        </div>
-                        <span className="text-xs font-bold font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-700/60 px-2 py-0.5 rounded shrink-0">
-                          {formatCurrency(inv.totalAmount, currency)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-[11px]">
-                        <span className="text-amber-300 font-medium">
-                          📅 Cobro previsto: <strong>{inv.expectedCollectionDate}</strong>
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          {onViewDocument && inv.attachedDocuments?.[0] && (
-                            <button
-                              onClick={() => onViewDocument(inv.attachedDocuments![0], undefined, inv)}
-                              className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] font-semibold border border-slate-700 transition"
-                            >
-                              Ver Factura
-                            </button>
+                          {isCobrada && (
+                            <span className="text-[9px] font-mono text-emerald-400 bg-emerald-950 px-1.5 py-0.2 rounded border border-emerald-600/50 font-bold">
+                              ✓ COBRADA
+                            </span>
                           )}
-                          <button
-                            onClick={() => onUpdateStatus(inv.id, 'COBRADA')}
-                            className="px-2 py-0.5 bg-emerald-600/80 hover:bg-emerald-600 text-white rounded text-[11px] font-bold transition shadow-xs cursor-pointer"
-                            title="Marcar como cobrada"
-                          >
-                            Cobrada ✓
-                          </button>
                         </div>
+                        <h4 className="text-xs font-bold text-white mt-0.5">
+                          {inv.patientName}
+                        </h4>
+                        <span className="text-[11px] text-slate-400 block">
+                          {inv.insuranceProvider} · {inv.clinic}
+                        </span>
                       </div>
+                      <span className="text-xs font-bold font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-700/60 px-2 py-0.5 rounded shrink-0">
+                        {formatCurrency(inv.totalAmount, currency)}
+                      </span>
                     </div>
-                  ))}
-                </div>
-              </div>
-            </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 self-start lg:self-center shrink-0">
-              <button
-                onClick={() => setQuickFilter(quickFilter === 'PENDING_OCT' ? 'ALL' : 'PENDING_OCT')}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-md cursor-pointer ${
-                  quickFilter === 'PENDING_OCT'
-                    ? 'bg-amber-500 text-slate-950 ring-2 ring-amber-300'
-                    : 'bg-amber-500/20 border border-amber-500/50 text-amber-200 hover:bg-amber-500/30'
-                }`}
-              >
-                <Filter className="w-4 h-4" />
-                <span>{quickFilter === 'PENDING_OCT' ? 'Ver Todas las Facturas' : 'Filtrar Solo Pendientes 20/10'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="bg-gradient-to-r from-emerald-950/70 via-slate-900 to-slate-900 border-2 border-emerald-500/80 rounded-2xl p-5 shadow-xl relative overflow-hidden">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="p-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 shrink-0 mt-0.5 shadow-sm">
-                <CheckCircle2 className="w-6 h-6 text-emerald-400" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-500 text-slate-950 px-2 py-0.5 rounded font-mono">
-                    ✓ AL DÍA · COBRANZA OCTUBRE 2026 COMPLETA
-                  </span>
-                  <span className="text-xs text-emerald-200 font-semibold">
-                    Mes en Curso · 20/10/2026
-                  </span>
-                </div>
-                <h3 className="text-base sm:text-lg font-bold text-white">
-                  Todas las facturas de Octubre han sido cobradas:{' '}
-                  <span className="text-emerald-300 font-mono font-black">
-                    {formatCurrency(octoberCollectedTotal, currency)}
-                  </span>
-                </h3>
-                <p className="text-xs text-slate-300 max-w-2xl">
-                  Las facturas A oficiales (293, 294 y 295) están registradas como <strong>COBRADAS</strong>. Puedes revertir o ajustar cualquiera de ellas si lo requieres:
-                </p>
-
-                {/* Sub-tarjetas de facturas de Octubre Cobradas */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2">
-                  {octoberAllInvoices.map(inv => (
-                    <div
-                      key={inv.id}
-                      className="bg-slate-950/90 border border-emerald-500/40 rounded-xl p-3 flex flex-col justify-between space-y-2 shadow-sm"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="font-mono text-xs font-bold text-cyan-400">
-                            {inv.invoiceNumber}
-                          </span>
-                          <h4 className="text-xs font-bold text-white mt-0.5">
-                            {inv.patientName}
-                          </h4>
-                          <span className="text-[11px] text-slate-400 block">
-                            {inv.insuranceProvider} · {inv.clinic}
-                          </span>
-                        </div>
-                        <span className="text-xs font-bold font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-700/60 px-2 py-0.5 rounded shrink-0">
-                          {formatCurrency(inv.totalAmount, currency)}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-[11px]">
-                        <span className="text-emerald-300 font-medium flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                          <span>Cobrada el {inv.actualCollectionDate || '20/10/2026'}</span>
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          {onViewDocument && inv.attachedDocuments?.[0] && (
-                            <button
-                              onClick={() => onViewDocument(inv.attachedDocuments![0], undefined, inv)}
-                              className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] font-semibold border border-slate-700 transition"
-                            >
-                              Ver Factura
-                            </button>
-                          )}
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-[11px] flex-wrap gap-1.5">
+                      <span className={isCobrada ? 'text-emerald-300 font-medium' : 'text-amber-300 font-medium'}>
+                        {isCobrada
+                          ? `✓ Cobrada: ${inv.actualCollectionDate || inv.expectedCollectionDate}`
+                          : `📅 Vto: ${inv.expectedCollectionDate}`}
+                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {inv.attachedDocuments?.map((doc, idx) => (
+                          <button
+                            key={doc.id || idx}
+                            onClick={() => onViewDocument?.(doc, undefined, inv)}
+                            className={`px-2 py-0.5 rounded text-[11px] font-semibold transition border ${
+                              doc.fileType === 'liquidacion'
+                                ? 'bg-amber-950/80 hover:bg-amber-900 text-amber-200 border-amber-700/70'
+                                : 'bg-cyan-950 hover:bg-cyan-900 text-cyan-200 border-cyan-700/70'
+                            }`}
+                          >
+                            {doc.fileType === 'liquidacion' ? 'Liquidación' : 'Factura A'}
+                          </button>
+                        ))}
+                        {isCobrada ? (
                           <button
                             onClick={() => onUpdateStatus(inv.id, 'PENDIENTE')}
                             className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[10px] font-semibold border border-slate-700 transition cursor-pointer"
@@ -456,30 +528,25 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
                           >
                             Deshacer
                           </button>
-                        </div>
+                        ) : (
+                          <button
+                            onClick={() => onUpdateStatus(inv.id, 'COBRADA')}
+                            className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[11px] font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
+                            title="Marcar como cobrada"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Cobrada ✓</span>
+                          </button>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 self-start lg:self-center shrink-0">
-              <button
-                onClick={() => setQuickFilter(quickFilter === 'OCT_ALL' ? 'ALL' : 'OCT_ALL')}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-md cursor-pointer ${
-                  quickFilter === 'OCT_ALL'
-                    ? 'bg-emerald-500 text-slate-950 ring-2 ring-emerald-300'
-                    : 'bg-emerald-500/20 border border-emerald-500/50 text-emerald-200 hover:bg-emerald-500/30'
-                }`}
-              >
-                <Filter className="w-4 h-4" />
-                <span>{quickFilter === 'OCT_ALL' ? 'Ver Todas las Facturas' : 'Filtrar Facturas de Octubre'}</span>
-              </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Control bar: Search, Filters, CSV & Create */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm space-y-3">
@@ -533,6 +600,69 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
               <span>Nueva Factura</span>
             </button>
           </div>
+        </div>
+
+        {/* Quick Filter Pill Buttons */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80 text-xs">
+          <span className="text-slate-400 text-[11px] font-semibold">Acceso rápido:</span>
+          <button
+            onClick={() => setQuickFilter('ALL')}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+              quickFilter === 'ALL'
+                ? 'bg-slate-700 text-white'
+                : 'bg-slate-800/60 text-slate-300 hover:text-white'
+            }`}
+          >
+            Todas ({invoices.length})
+          </button>
+          <button
+            onClick={() => setQuickFilter('PENDING_NOV')}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${
+              quickFilter === 'PENDING_NOV'
+                ? 'bg-amber-500 text-slate-950 font-bold'
+                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30'
+            }`}
+          >
+            <span>Pendientes 20/11</span>
+            <span className="px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-200 text-[10px] font-mono">
+              {novemberPendingInvoices.length}
+            </span>
+          </button>
+          <button
+            onClick={() => setQuickFilter('NOV_ALL')}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+              quickFilter === 'NOV_ALL'
+                ? 'bg-cyan-600 text-white font-bold'
+                : 'bg-cyan-950/60 text-cyan-300 border border-cyan-800/60 hover:bg-cyan-900/60'
+            }`}
+          >
+            Noviembre Completo ({novemberAllInvoices.length})
+          </button>
+          <button
+            onClick={() => setQuickFilter('PENDING_OCT')}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1 ${
+              quickFilter === 'PENDING_OCT'
+                ? 'bg-amber-500 text-slate-950 font-bold'
+                : 'bg-slate-800 text-slate-300 hover:text-white'
+            }`}
+          >
+            <span>Octubre 20/10</span>
+            {octoberPendingInvoices.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 text-[10px] font-mono">
+                {octoberPendingInvoices.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setQuickFilter('COLLECTED')}
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+              quickFilter === 'COLLECTED'
+                ? 'bg-emerald-600 text-white font-bold'
+                : 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60 hover:bg-emerald-900/60'
+            }`}
+          >
+            Cobradas
+          </button>
         </div>
 
         {/* Filter bar */}
@@ -646,8 +776,13 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
                             <span className="font-mono text-xs font-bold text-cyan-400">
                               {inv.invoiceNumber}
                             </span>
-                            {(inv.expectedCollectionDate === '2026-10-20' || inv.id === 'inv-afip-294' || inv.id === 'inv-afip-295') && inv.status !== 'COBRADA' && (
+                            {(inv.expectedCollectionDate === '2026-11-20' || inv.id === 'inv-afip-301' || inv.id === 'inv-afip-302' || inv.id === 'inv-afip-303') && inv.status !== 'COBRADA' && (
                               <span className="text-[10px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.2 rounded font-mono shadow-xs">
+                                📅 VTO 20/11
+                              </span>
+                            )}
+                            {(inv.expectedCollectionDate === '2026-10-20' || inv.id === 'inv-afip-294' || inv.id === 'inv-afip-295') && inv.status !== 'COBRADA' && (
+                              <span className="text-[10px] bg-cyan-500 text-slate-950 font-black px-1.5 py-0.2 rounded font-mono shadow-xs">
                                 📅 VTO 20/10
                               </span>
                             )}

@@ -2,27 +2,28 @@ import { useState, useEffect } from 'react';
 import { SurgicalCase, Invoice, AppSettings, SurgeryStatus, InvoiceStatus, MonthlyLiquidationSchedule, MedicalCertificate } from '../types/surgical';
 import { INITIAL_CASES, INITIAL_INVOICES, INITIAL_SETTINGS, INITIAL_MONTHLY_SCHEDULES, INITIAL_CERTIFICATES } from './mockData';
 
-// Storage keys versioned to v10 to ensure Rodriguez Facundo approved budget of $ 1.000.000
-const STORAGE_KEY_CASES = 'ciavarelli_hub_cases_v10';
-const STORAGE_KEY_INVOICES = 'ciavarelli_hub_invoices_v9';
+// Storage keys versioned to v11 to include November 2026 official invoices and settlements (Fac 301, 302, 303)
+const STORAGE_KEY_CASES = 'ciavarelli_hub_cases_v11';
+const STORAGE_KEY_INVOICES = 'ciavarelli_hub_invoices_v11';
 const STORAGE_KEY_SETTINGS = 'ciavarelli_hub_settings_v9';
-const STORAGE_KEY_SCHEDULES = 'ciavarelli_hub_schedules_v9';
+const STORAGE_KEY_SCHEDULES = 'ciavarelli_hub_schedules_v11';
 const STORAGE_KEY_CERTIFICATES = 'ciavarelli_hub_certificates_v1';
 
 export function useSurgicalStore() {
   const [cases, setCases] = useState<SurgicalCase[]>(() => {
     try {
-      const savedV10 = localStorage.getItem(STORAGE_KEY_CASES);
-      if (savedV10) {
-        const parsed = JSON.parse(savedV10);
+      const savedV11 = localStorage.getItem(STORAGE_KEY_CASES);
+      if (savedV11) {
+        const parsed = JSON.parse(savedV11);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-      // Migrate from v9 and ensure Rodriguez Facundo reflects the $ 1.000.000 approved amount
-      const savedV9 = localStorage.getItem('ciavarelli_hub_cases_v9');
-      if (savedV9) {
-        const parsed = JSON.parse(savedV9);
+      // Migrate from v10 / v9 and ensure Lopez Dorado and Rodriguez Facundo exist
+      const savedPrev = localStorage.getItem('ciavarelli_hub_cases_v10') || localStorage.getItem('ciavarelli_hub_cases_v9');
+      if (savedPrev) {
+        const parsed = JSON.parse(savedPrev);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const migrated = parsed.map((c: SurgicalCase) => {
+          const hasLopezDorado = parsed.some((c: SurgicalCase) => c.id === 'case-ciav-lopez-dorado' || c.patientName.includes('LOPEZ DORADO'));
+          let migrated = parsed.map((c: SurgicalCase) => {
             if (c.id === 'case-ciav-rodriguez-facundo') {
               return {
                 ...c,
@@ -38,6 +39,10 @@ export function useSurgicalStore() {
             }
             return c;
           });
+          if (!hasLopezDorado) {
+            const lopezCase = INITIAL_CASES.find(c => c.id === 'case-ciav-lopez-dorado');
+            if (lopezCase) migrated.push(lopezCase);
+          }
           try {
             localStorage.setItem(STORAGE_KEY_CASES, JSON.stringify(migrated));
           } catch (e) {
@@ -54,11 +59,26 @@ export function useSurgicalStore() {
 
   const [invoices, setInvoices] = useState<Invoice[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_INVOICES);
-      if (!saved) return INITIAL_INVOICES;
-      const parsed: Invoice[] = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+      const savedV11 = localStorage.getItem(STORAGE_KEY_INVOICES);
+      if (savedV11) {
+        const parsed: Invoice[] = JSON.parse(savedV11);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      // Migrate from v9 / v10 and ensure November invoices (301, 302, 303) are present
+      const savedPrev = localStorage.getItem('ciavarelli_hub_invoices_v10') || localStorage.getItem('ciavarelli_hub_invoices_v9');
+      if (savedPrev) {
+        const parsed: Invoice[] = JSON.parse(savedPrev);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const existingIds = new Set(parsed.map(i => i.id));
+          const newInvs = INITIAL_INVOICES.filter(i => !existingIds.has(i.id));
+          const merged = [...parsed, ...newInvs];
+          try {
+            localStorage.setItem(STORAGE_KEY_INVOICES, JSON.stringify(merged));
+          } catch (e) {
+            console.error(e);
+          }
+          return merged;
+        }
       }
       return INITIAL_INVOICES;
     } catch {
@@ -77,10 +97,36 @@ export function useSurgicalStore() {
 
   const [schedules, setSchedules] = useState<MonthlyLiquidationSchedule[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY_SCHEDULES);
-      if (!saved) return INITIAL_MONTHLY_SCHEDULES;
-      const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_MONTHLY_SCHEDULES;
+      const savedV11 = localStorage.getItem(STORAGE_KEY_SCHEDULES);
+      if (savedV11) {
+        const parsed = JSON.parse(savedV11);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+      const savedPrev = localStorage.getItem('ciavarelli_hub_schedules_v10') || localStorage.getItem('ciavarelli_hub_schedules_v9');
+      if (savedPrev) {
+        const parsed = JSON.parse(savedPrev);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const hasNov = parsed.some((s: MonthlyLiquidationSchedule) => s.monthKey === '2026-11');
+          if (!hasNov) {
+            const novSched = INITIAL_MONTHLY_SCHEDULES.find(s => s.monthKey === '2026-11');
+            if (novSched) {
+              const decIdx = parsed.findIndex((s: MonthlyLiquidationSchedule) => s.monthKey === '2026-12');
+              if (decIdx >= 0) {
+                parsed.splice(decIdx, 0, novSched);
+              } else {
+                parsed.push(novSched);
+              }
+            }
+          }
+          try {
+            localStorage.setItem(STORAGE_KEY_SCHEDULES, JSON.stringify(parsed));
+          } catch (e) {
+            console.error(e);
+          }
+          return parsed;
+        }
+      }
+      return INITIAL_MONTHLY_SCHEDULES;
     } catch {
       return INITIAL_MONTHLY_SCHEDULES;
     }
@@ -105,8 +151,9 @@ export function useSurgicalStore() {
     }
   }, [certificates]);
 
-  // Synchronize October monthly liquidation schedule automatically based on invoice collection status
+  // Synchronize October & November monthly liquidation schedules automatically based on invoice collection status
   useEffect(() => {
+    // October calculations
     const octInvs = invoices.filter(
       i =>
         i.expectedCollectionDate?.includes('2026-10') ||
@@ -118,57 +165,102 @@ export function useSurgicalStore() {
         i.id === 'inv-afip-294' ||
         i.id === 'inv-afip-295'
     );
-    if (octInvs.length > 0) {
-      const collectedOct = octInvs
-        .filter(i => i.status === 'COBRADA')
-        .reduce((sum, i) => sum + (Number(i.collectedAmount) || Number(i.totalAmount) || 0), 0);
-      const pendingOct = octInvs
-        .filter(i => i.status !== 'COBRADA')
-        .reduce(
-          (sum, i) =>
-            sum + (typeof i.pendingAmount === 'number' ? i.pendingAmount : Number(i.totalAmount) || 0),
-          0
-        );
+    const collectedOct = octInvs
+      .filter(i => i.status === 'COBRADA')
+      .reduce((sum, i) => sum + (Number(i.collectedAmount) || Number(i.totalAmount) || 0), 0);
+    const pendingOct = octInvs
+      .filter(i => i.status !== 'COBRADA')
+      .reduce(
+        (sum, i) =>
+          sum + (typeof i.pendingAmount === 'number' ? i.pendingAmount : Number(i.totalAmount) || 0),
+        0
+      );
 
-      setSchedules(prev => {
-        let changed = false;
-        const next = prev.map(s => {
-          if (s.monthKey === '2026-10') {
-            const allPaid = pendingOct === 0;
-            const updatedNotes = allPaid
-              ? `Todas las facturas de Octubre han sido cobradas (Total: $ ${collectedOct.toLocaleString('es-AR')}). En espera de liquidación CEMET Quintana ($ 1.6M).`
-              : s.notes;
+    // November calculations (Fac 301, 302, 303)
+    const novInvs = invoices.filter(
+      i =>
+        i.expectedCollectionDate?.includes('2026-11') ||
+        i.issueDate?.includes('2026-11') ||
+        i.invoiceNumber?.includes('301') ||
+        i.invoiceNumber?.includes('302') ||
+        i.invoiceNumber?.includes('303') ||
+        i.id === 'inv-afip-301' ||
+        i.id === 'inv-afip-302' ||
+        i.id === 'inv-afip-303'
+    );
+    const collectedNov = novInvs
+      .filter(i => i.status === 'COBRADA')
+      .reduce((sum, i) => sum + (Number(i.collectedAmount) || Number(i.totalAmount) || 0), 0);
+    const pendingNov = novInvs
+      .filter(i => i.status !== 'COBRADA')
+      .reduce(
+        (sum, i) =>
+          sum + (typeof i.pendingAmount === 'number' ? i.pendingAmount : Number(i.totalAmount) || 0),
+        0
+      );
 
-            if (
-              s.withdrawnCollected !== collectedOct ||
-              s.registeredCollections !== collectedOct ||
-              s.pendingCollection !== pendingOct ||
-              (allPaid && s.notes !== updatedNotes)
-            ) {
-              changed = true;
-              return {
-                ...s,
-                withdrawnCollected: collectedOct,
-                registeredCollections: collectedOct,
-                pendingCollection: pendingOct,
-                notes: updatedNotes,
-              };
-            }
+    setSchedules(prev => {
+      let changed = false;
+      const next = prev.map(s => {
+        if (s.monthKey === '2026-10') {
+          const allPaid = pendingOct === 0;
+          const updatedNotes = allPaid
+            ? `Todas las facturas de Octubre han sido cobradas (Total: $ ${collectedOct.toLocaleString('es-AR')}). En espera de liquidación CEMET Quintana ($ 1.6M).`
+            : s.notes;
+
+          if (
+            s.withdrawnCollected !== collectedOct ||
+            s.registeredCollections !== collectedOct ||
+            s.pendingCollection !== pendingOct ||
+            (allPaid && s.notes !== updatedNotes)
+          ) {
+            changed = true;
+            return {
+              ...s,
+              withdrawnCollected: collectedOct,
+              registeredCollections: collectedOct,
+              pendingCollection: pendingOct,
+              notes: updatedNotes,
+            };
           }
-          return s;
-        });
-
-        if (changed) {
-          try {
-            localStorage.setItem(STORAGE_KEY_SCHEDULES, JSON.stringify(next));
-          } catch (e) {
-            console.error(e);
-          }
-          return next;
         }
-        return prev;
+
+        if (s.monthKey === '2026-11') {
+          const allPaidNov = pendingNov === 0;
+          const updatedNovNotes = allPaidNov
+            ? `Todas las facturas de Noviembre han sido cobradas (Total: $ ${collectedNov.toLocaleString('es-AR')}).`
+            : '3 Facturas oficiales emitidas el 10/11 para cobro el 20/11: Fac 301 ($ 81.103), Fac 302 ($ 230.937,22) y Fac 303 ($ 15.801,50). Total: $ 327.841,72.';
+
+          if (
+            s.withdrawnCollected !== collectedNov ||
+            s.registeredCollections !== collectedNov ||
+            s.pendingCollection !== pendingNov ||
+            (allPaidNov && s.notes !== updatedNovNotes)
+          ) {
+            changed = true;
+            return {
+              ...s,
+              withdrawnCollected: collectedNov,
+              registeredCollections: collectedNov,
+              pendingCollection: pendingNov,
+              notes: updatedNovNotes,
+            };
+          }
+        }
+
+        return s;
       });
-    }
+
+      if (changed) {
+        try {
+          localStorage.setItem(STORAGE_KEY_SCHEDULES, JSON.stringify(next));
+        } catch (e) {
+          console.error(e);
+        }
+        return next;
+      }
+      return prev;
+    });
   }, [invoices]);
 
   // Clean up obsolete legacy cache keys from localStorage
