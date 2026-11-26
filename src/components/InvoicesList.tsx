@@ -22,7 +22,8 @@ import {
 } from 'lucide-react';
 import { Invoice, InvoiceStatus, SurgicalCase, AttachedDocument } from '../types/surgical';
 import { formatCurrency, CurrencyCode } from '../lib/currency';
-import { getInvoiceUrgency, getDaysDifference, FinancialMetrics } from '../lib/surgicalLogic';
+import { getInvoiceUrgency, getDaysDifference, FinancialMetrics, formatDateDMY } from '../lib/surgicalLogic';
+import { DateDMYInput } from './DateDMYInput';
 
 interface InvoicesListProps {
   invoices: Invoice[];
@@ -503,8 +504,8 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
                     <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-[11px] flex-wrap gap-1.5">
                       <span className={isCobrada ? 'text-emerald-300 font-medium' : 'text-amber-300 font-medium'}>
                         {isCobrada
-                          ? `✓ Cobrada: ${inv.actualCollectionDate || inv.expectedCollectionDate}`
-                          : `📅 Vto: ${inv.expectedCollectionDate}`}
+                          ? `✓ Cobrada: ${formatDateDMY(inv.actualCollectionDate || inv.expectedCollectionDate)}`
+                          : `📅 Vto: ${formatDateDMY(inv.expectedCollectionDate)}`}
                       </span>
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {inv.attachedDocuments?.map((doc, idx) => (
@@ -825,29 +826,30 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
 
                       {/* Issue Date */}
                       <td className="py-3 px-4 whitespace-nowrap text-slate-400 font-mono">
-                        {inv.issueDate}
+                        {formatDateDMY(inv.issueDate)}
                       </td>
 
                       {/* EXPECTED COLLECTION DATE (INLINE EDITABLE DATE PICKER) */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="flex flex-col gap-1">
-                          <input
-                            type="date"
+                          <DateDMYInput
                             value={inv.expectedCollectionDate}
-                            onChange={e => onUpdateExpectedDate(inv.id, e.target.value)}
-                            className={`border rounded-lg px-2 py-1 text-xs font-mono font-semibold focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
+                            onChange={iso => onUpdateExpectedDate(inv.id, iso)}
+                            compact
+                            ariaLabel={`Fecha estimada de cobro de ${inv.invoiceNumber}`}
+                            title="Haga clic para cambiar la fecha estimada de cobro (DD/MM/AAAA)"
+                            className={`w-28 border rounded-lg py-1 pl-2 pr-6 text-xs font-mono font-semibold focus:outline-none focus:ring-1 focus:ring-cyan-500 ${
                               urgency === 'overdue' && inv.status !== 'COBRADA'
                                 ? 'bg-rose-950/70 border-rose-600 text-rose-300'
                                 : urgency === 'due-soon' && inv.status !== 'COBRADA'
                                 ? 'bg-amber-950/70 border-amber-600 text-amber-300'
                                 : 'bg-slate-950 border-slate-700 text-slate-200 hover:border-cyan-500'
                             }`}
-                            title="Haga clic para cambiar la fecha estimada de cobro"
                           />
                           {inv.status === 'COBRADA' ? (
                             <span className="text-[10px] text-emerald-400 flex items-center gap-1">
                               <CheckCircle2 className="w-3 h-3" />
-                              <span>Cobrado el {inv.actualCollectionDate || 'fecha pactada'}</span>
+                              <span>Cobrado el {inv.actualCollectionDate ? formatDateDMY(inv.actualCollectionDate) : 'fecha pactada'}</span>
                             </span>
                           ) : urgency === 'overdue' ? (
                             <span className="text-[10px] font-bold text-rose-400 flex items-center gap-1">
@@ -896,7 +898,7 @@ export const InvoicesList: React.FC<InvoicesListProps> = ({
                           ) : (
                             <span className="text-[10px] text-emerald-400 font-medium flex items-center gap-1">
                               <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                              <span>{inv.actualCollectionDate || 'Cobrada'}</span>
+                              <span>{inv.actualCollectionDate ? formatDateDMY(inv.actualCollectionDate) : 'Cobrada'}</span>
                             </span>
                           )}
                         </div>

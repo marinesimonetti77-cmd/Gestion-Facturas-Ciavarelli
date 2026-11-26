@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { SurgicalCase, Invoice } from '../types/surgical';
 import { formatCurrency, CurrencyCode } from '../lib/currency';
-import { FinancialMetrics, SurgeryMetrics, getInvoiceUrgency, getDaysDifference } from '../lib/surgicalLogic';
+import { FinancialMetrics, SurgeryMetrics, getInvoiceUrgency, getDaysDifference, formatDateDMY } from '../lib/surgicalLogic';
 
 interface AnalyticsViewProps {
   cases: SurgicalCase[];
@@ -264,7 +264,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         </span>
                       </div>
                       <span className="text-[11px] text-slate-400 block mt-0.5">
-                        {inv.insuranceProvider} · Venció hace {Math.abs(days)} días ({inv.expectedCollectionDate})
+                        {inv.insuranceProvider} · Venció hace {Math.abs(days)} días ({formatDateDMY(inv.expectedCollectionDate)})
                       </span>
                     </div>
 
@@ -331,7 +331,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
                     <div className="text-right">
                       <span className="text-xs font-semibold text-cyan-300 block font-mono">
-                        {c.surgeryDate}
+                        {formatDateDMY(c.surgeryDate)}
                       </span>
                       <span className="text-[10px] text-slate-400">
                         {days === 0 ? 'Hoy' : days === 1 ? 'Mañana' : `En ${days} días`}

@@ -190,13 +190,38 @@ export const Header: React.FC<HeaderProps> = ({
           {/* 3-month liquidation alert indicator */}
           <button
             onClick={() => setActiveTab('cases')}
-            className="bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/80 rounded-lg px-3 py-1.5 flex items-center gap-2 whitespace-nowrap transition cursor-pointer text-left shadow-sm"
-            title="4 cirugías de Julio cumplieron 3 meses de espera reglamentaria tras el Parte Qx. Clic para ver casos y reclamar liquidación."
+            className={`rounded-lg px-3 py-1.5 flex items-center gap-2 whitespace-nowrap transition cursor-pointer text-left shadow-sm border ${
+              surgMetrics.dueLiquidationCount > 0
+                ? 'bg-rose-950/70 hover:bg-rose-900/80 border-rose-500/80'
+                : 'bg-slate-800/80 hover:bg-slate-750 border-slate-700/60'
+            }`}
+            title={
+              surgMetrics.dueLiquidationCount > 0
+                ? `${surgMetrics.dueLiquidationCount} ${surgMetrics.dueLiquidationCount === 1 ? 'cirugía cumplió' : 'cirugías cumplieron'} 3 meses de espera reglamentaria tras el Parte Qx. Clic para ver casos y reclamar liquidación.`
+                : 'Sin cirugías vencidas a la espera de liquidación.'
+            }
           >
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 animate-pulse" />
+            <AlertCircle
+              className={`w-4 h-4 shrink-0 ${
+                surgMetrics.dueLiquidationCount > 0 ? 'text-rose-400 animate-pulse' : 'text-emerald-400'
+              }`}
+            />
             <div>
-              <span className="text-rose-300 block text-[10px] font-bold uppercase tracking-wider">A la espera de liquidación</span>
-              <span className="font-bold text-rose-100 font-mono">4 casos (3 meses cumplidos)</span>
+              <span
+                className={`block text-[10px] font-bold uppercase tracking-wider ${
+                  surgMetrics.dueLiquidationCount > 0 ? 'text-rose-300' : 'text-slate-400'
+                }`}
+              >
+                A la espera de liquidación
+              </span>
+              <span
+                className={`font-bold font-mono ${
+                  surgMetrics.dueLiquidationCount > 0 ? 'text-rose-100' : 'text-emerald-300'
+                }`}
+              >
+                {surgMetrics.dueLiquidationCount}{' '}
+                {surgMetrics.dueLiquidationCount === 1 ? 'caso' : 'casos'} (3 meses cumplidos)
+              </span>
             </div>
           </button>
         </div>
@@ -229,9 +254,11 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="text-xs bg-slate-900/60 px-1.5 py-0.5 rounded-full font-mono">
                 {surgMetrics.totalCases}
               </span>
-              <span className="text-[10px] bg-rose-500/90 text-white px-1.5 py-0.2 rounded-full font-bold animate-pulse">
-                4 🚨
-              </span>
+              {surgMetrics.dueLiquidationCount > 0 && (
+                <span className="text-[10px] bg-rose-500/90 text-white px-1.5 py-0.2 rounded-full font-bold animate-pulse">
+                  {surgMetrics.dueLiquidationCount} 🚨
+                </span>
+              )}
             </button>
 
             <button

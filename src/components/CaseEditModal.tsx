@@ -24,7 +24,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { SurgicalCase, SurgicalMaterial, SurgeryStatus, MaterialStatus, AttachedDocument, DocumentType, BudgetStatus } from '../types/surgical';
-import { calculateAge, validateSurgicalCase } from '../lib/surgicalLogic';
+import { calculateAge, validateSurgicalCase, formatDateDMY } from '../lib/surgicalLogic';
 import { formatCurrency } from '../lib/currency';
 
 interface CaseEditModalProps {
@@ -994,7 +994,7 @@ export const CaseEditModal: React.FC<CaseEditModalProps> = ({
                             )}
                           </div>
                           <p className="text-xs text-slate-300">
-                            {doc.institution} · <span className="text-slate-400">{doc.date}</span>
+                            {doc.institution} · <span className="text-slate-400">{formatDateDMY(doc.date)}</span>
                           </p>
                           <p className="text-[11px] text-slate-400 line-clamp-1">
                             {doc.description || doc.summaryText}

@@ -9,6 +9,8 @@ import {
   validateSurgicalCase,
   validateInvoice,
   getCaseLiquidationStatus,
+  formatDateDMY,
+  parseDMYToISO,
 } from './surgicalLogic.ts';
 import type { SurgicalCase, Invoice } from '../types/surgical.ts';
 
@@ -102,16 +104,19 @@ test('validateSurgicalCase catches missing required fields', () => {
 });
 
 test('getCaseLiquidationStatus identifies 3-month overdue cases awaiting liquidation', () => {
-  const overThreeMonthsCase: any = {
-    id: 'case-test-1',
+  const refDate = '2026-11-25';
+
+  const quintanaCase: any = {
+    id: 'case-ciav-001',
     status: 'REALIZADA',
-    surgeryDate: '2026-07-03',
+    surgeryDate: '2026-08-21',
+    estimatedSettlementMonth: 'noviembre de 2026',
     invoiceId: undefined,
   };
-  const status = getCaseLiquidationStatus(overThreeMonthsCase);
-  assert.equal(status.stage, 'DUE_FOR_BILLING');
-  assert.ok(status.daysSinceSurgery >= 90);
-  assert.equal(status.isUrgent, true);
+  const quintanaStatus = getCaseLiquidationStatus(quintanaCase, refDate);
+  assert.equal(quintanaStatus.stage, 'DUE_FOR_BILLING');
+  assert.equal(quintanaStatus.daysSinceSurgery, 96);
+  assert.equal(quintanaStatus.isUrgent, true);
 
   const billedCase: any = {
     id: 'case-test-2',
@@ -119,16 +124,35 @@ test('getCaseLiquidationStatus identifies 3-month overdue cases awaiting liquida
     surgeryDate: '2026-07-03',
     invoiceId: 'inv-123',
   };
-  const billedStatus = getCaseLiquidationStatus(billedCase);
+  const billedStatus = getCaseLiquidationStatus(billedCase, refDate);
   assert.equal(billedStatus.stage, 'BILLED');
 
-  const recentCase: any = {
-    id: 'case-test-3',
+  const castroCase: any = {
+    id: 'case-ciav-005',
     status: 'REALIZADA',
-    surgeryDate: '2026-09-20',
+    surgeryDate: '2026-09-04',
+    estimatedSettlementMonth: 'diciembre de 2026',
     invoiceId: undefined,
   };
-  const recentStatus = getCaseLiquidationStatus(recentCase);
-  assert.equal(recentStatus.stage, 'IN_AUDIT');
+  const castroStatus = getCaseLiquidationStatus(castroCase, refDate);
+  assert.equal(castroStatus.stage, 'IN_AUDIT');
+  assert.equal(castroStatus.daysSinceSurgery, 82);
+
+  const metrics = calculateSurgeryMetrics([quintanaCase, billedCase, castroCase], refDate);
+  assert.equal(metrics.dueLiquidationCount, 1);
+});
+
+test('formatDateDMY and parseDMYToISO convert between ISO and DD/MM/YYYY accurately', () => {
+  assert.equal(formatDateDMY('2026-11-26'), '26/11/2026');
+  assert.equal(formatDateDMY('2026-10-23T10:00:00Z'), '23/10/2026');
+  assert.equal(formatDateDMY('02/05/2004'), '02/05/2004');
+  assert.equal(formatDateDMY('22 años'), '22 años');
+  assert.equal(formatDateDMY(''), '');
+  assert.equal(formatDateDMY(undefined), '');
+
+  assert.equal(parseDMYToISO('26/11/2026'), '2026-11-26');
+  assert.equal(parseDMYToISO('2026-11-26'), '2026-11-26');
+  assert.equal(parseDMYToISO('31/02/2026'), null);
+  assert.equal(parseDMYToISO('26/11/26'), null);
 });
 

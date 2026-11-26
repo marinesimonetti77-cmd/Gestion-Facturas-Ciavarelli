@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { SurgicalCase, AttachedDocument } from '../types/surgical';
 import { formatCurrency, CurrencyCode } from '../lib/currency';
+import { formatDateDMY } from '../lib/surgicalLogic';
 import { ApproveBudgetModal } from './ApproveBudgetModal';
 
 interface SurgicalBudgetsViewProps {
@@ -376,7 +377,7 @@ export const SurgicalBudgetsView: React.FC<SurgicalBudgetsViewProps> = ({
                     <div className="flex items-center justify-between font-bold">
                       <span className="flex items-center gap-2 text-white">
                         <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
-                        <span>CIRUGÍA REALIZADA · {c.surgeryDate}</span>
+                        <span>CIRUGÍA REALIZADA · {formatDateDMY(c.surgeryDate)}</span>
                       </span>
                       <span className="text-[10px] bg-blue-900/80 text-blue-200 px-2 py-0.5 rounded font-mono border border-blue-700/60">
                         {c.surgeryTime ? `${c.surgeryTime} hs` : 'Parte Asentado'}
@@ -405,7 +406,7 @@ export const SurgicalBudgetsView: React.FC<SurgicalBudgetsViewProps> = ({
                       <span>⏳ EN ESPERA DE APROBACIÓN SANATORIAL</span>
                     </span>
                     <span className="text-[10px] bg-amber-900/80 px-2 py-0.5 rounded text-white font-mono">
-                      Emitido: {c.budgetSentDate || '16/10/2026'}
+                      Emitido: {formatDateDMY(c.budgetSentDate) || '16/10/2026'}
                     </span>
                   </div>
                 ) : (
@@ -417,7 +418,7 @@ export const SurgicalBudgetsView: React.FC<SurgicalBudgetsViewProps> = ({
                       </span>
                     </span>
                     <span className="text-[11px] font-mono text-emerald-300">
-                      {c.surgeryDate ? `Fecha Cx: ${c.surgeryDate}` : 'Programada'}
+                      {c.surgeryDate ? `Fecha Cx: ${formatDateDMY(c.surgeryDate)}` : 'Programada'}
                     </span>
                   </div>
                 )}
@@ -561,9 +562,9 @@ export const SurgicalBudgetsView: React.FC<SurgicalBudgetsViewProps> = ({
                       <Calendar className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span>
                         {isCompleted
-                          ? `Realizada: ${c.surgeryDate}`
+                          ? `Realizada: ${formatDateDMY(c.surgeryDate)}`
                           : c.surgeryDate
-                          ? `Asignada: ${c.surgeryDate}`
+                          ? `Asignada: ${formatDateDMY(c.surgeryDate)}`
                           : 'A asignar'}
                       </span>
                     </div>

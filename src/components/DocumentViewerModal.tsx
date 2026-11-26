@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { AttachedDocument, SurgicalCase, Invoice } from '../types/surgical';
 import { CEMET_LOGO_SRC, FIRMA_SELLO_SRC } from '../assets/branding';
+import { formatDateDMY } from '../lib/surgicalLogic';
 
 interface DocumentViewerModalProps {
   isOpen: boolean;
@@ -81,7 +82,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
 ${isLiquidation ? 'LIQUIDACIÓN SANATORIAL - DETALLE DE PRESTACIONES MÉDICAS' : isInvoice ? 'ARCA / AFIP - FACTURA A (ORIGINAL)' : doc.institution.toUpperCase()}
 ${doc.title.toUpperCase()}
 ================================================================================
-Fecha: ${doc.date}
+Fecha: ${formatDateDMY(doc.date)}
 Archivo: ${doc.fileName}
 Tipo de Documento: ${doc.fileType.toUpperCase()}
 
@@ -89,7 +90,7 @@ ${isLiquidation ? `
 INSTITUCIÓN EMISORA: ${doc.institution}
 MÉDICO PRESTADOR: Dr. Miguel Angel Ciavarelli (MN 70212 | MP 440703 | CUIT: 20-14778362-1)
 FACTURA ARCA ASOCIADA: ${inv?.invoiceNumber || '-'} (CAE: ${inv?.caeNumber || '-'})
-VTO. COBRO (DÍA 20): ${inv?.expectedCollectionDate || 'Día 20 del mes'}
+VTO. COBRO (DÍA 20): ${inv?.expectedCollectionDate ? formatDateDMY(inv.expectedCollectionDate) : 'Día 20 del mes'}
 PERÍODO: ${inv?.periodFrom || '01/06/2026'} hasta ${inv?.periodTo || '30/06/2026'}
 
 DESCRIPCIÓN:
@@ -114,8 +115,8 @@ Condición frente al IVA: IVA Responsable Inscripto
 
 COMPROBANTE:
 Punto de Venta: ${inv?.pointOfSale || '00003'}   Comp. Nro: ${inv?.compNumber || '00000289'}
-Fecha de Emisión: ${inv?.issueDate || doc.date}
-Fecha de Vto. para el pago: ${inv?.expectedCollectionDate || 'Día 20 del mes'}
+Fecha de Emisión: ${formatDateDMY(inv?.issueDate || doc.date)}
+Fecha de Vto. para el pago: ${inv?.expectedCollectionDate ? formatDateDMY(inv.expectedCollectionDate) : 'Día 20 del mes'}
 Período Facturado: ${inv?.periodFrom || '01/06/2026'} hasta ${inv?.periodTo || '30/06/2026'}
 
 RECEPTOR:
@@ -352,7 +353,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                         {doc.fileName.replace('.pdf', '').toUpperCase()}
                       </span>
                       <span className="text-[11px] text-slate-600 block mt-0.5">
-                        Fecha: <strong>{doc.date}</strong>
+                        Fecha: <strong>{formatDateDMY(doc.date)}</strong>
                       </span>
                     </div>
                   </div>
@@ -404,7 +405,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                       <p>
                         <strong className="text-slate-900 font-semibold">Fecha Esperada de Cobro:</strong>{' '}
                         <span className="font-mono font-bold text-emerald-700">
-                          {inv?.expectedCollectionDate || 'Día 20 del mes'}
+                          {inv?.expectedCollectionDate ? formatDateDMY(inv.expectedCollectionDate) : 'Día 20 del mes'}
                         </span>
                       </p>
                       <p>
@@ -560,7 +561,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                           <strong className="font-sans font-semibold text-slate-900">Punto de Venta:</strong> {inv?.pointOfSale || '00003'}{' '}
                           <strong className="font-sans font-semibold text-slate-900 ml-2">Comp. Nro:</strong> {inv?.compNumber || '00000289'}
                         </p>
-                        <p><strong className="font-sans font-semibold text-slate-900">Fecha de Emisión:</strong> {inv?.issueDate || doc.date}</p>
+                        <p><strong className="font-sans font-semibold text-slate-900">Fecha de Emisión:</strong> {formatDateDMY(inv?.issueDate || doc.date)}</p>
                         <p><strong className="font-sans font-semibold text-slate-900">CUIT:</strong> 20147783621</p>
                         <p><strong className="font-sans font-semibold text-slate-900">Ingresos Brutos:</strong> 901-078560-9</p>
                         <p><strong className="font-sans font-semibold text-slate-900">Fecha de Inicio de Actividades:</strong> 01/07/2004</p>
@@ -580,7 +581,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                   <div className="text-right font-bold text-slate-900">
                     <span>Fecha de Vto. para el pago:</span>{' '}
                     <span className="font-mono text-cyan-900 bg-cyan-100/70 px-2 py-0.5 rounded border border-cyan-300">
-                      {inv?.expectedCollectionDate || '20/09/2026'}
+                      {inv?.expectedCollectionDate ? formatDateDMY(inv.expectedCollectionDate) : '20/09/2026'}
                     </span>
                   </div>
                 </div>
@@ -666,7 +667,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                   <div className="text-[11px] text-slate-500 max-w-xs space-y-1">
                     <p>Criterio de liquidación y cobro:</p>
                     <p className="font-semibold text-slate-800">
-                      El pago esperado se efectiviza el día 20 del mes de emisión de la factura ({inv?.expectedCollectionDate || 'Día 20'}).
+                      El pago esperado se efectiviza el día 20 del mes de emisión de la factura ({inv?.expectedCollectionDate ? formatDateDMY(inv.expectedCollectionDate) : 'Día 20'}).
                     </p>
                   </div>
 
@@ -852,7 +853,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                     }`}>
                       {patient?.status === 'PRESUPUESTADO' || patient?.budgetStatus === 'PENDIENTE_APROBACION'
                         ? '⏳ EN ESPERA DE APROBACIÓN SANATORIAL'
-                        : `✅ APROBADO · CIRUGÍA ASIGNADA: ${patient?.surgeryDate || 'CONFIRMADA'}`}
+                        : `✅ APROBADO · CIRUGÍA ASIGNADA: ${patient?.surgeryDate ? formatDateDMY(patient.surgeryDate) : 'CONFIRMADA'}`}
                     </span>
                     <span>Documento oficial adjuntado al expediente</span>
                   </div>
@@ -882,7 +883,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                     <div className="font-medium text-slate-700">Especialidad: Cirugía Hepatobilio Pancreática / Cirugía Gral</div>
                     <div className="font-mono text-slate-800">Matrícula Nac.: 70212 | Matrícula Prov.: 440703</div>
                     <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                      Fecha: {doc.date || '2026-10-23'}
+                      Fecha: {formatDateDMY(doc.date) || '23/10/2026'}
                     </div>
                   </div>
                 </div>
@@ -894,7 +895,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                     <div>DNI: <span className="font-medium font-mono">{patient?.patientDni || '45.922.096'}</span></div>
-                    <div>F. Nac. / Edad: <span className="font-medium">{patient?.patientBirthDate || '22 años'}</span></div>
+                    <div>F. Nac. / Edad: <span className="font-medium">{patient?.patientBirthDate ? formatDateDMY(patient.patientBirthDate) : '22 años'}</span></div>
                     <div>Sexo: <span className="font-medium">{patient?.patientGender || 'M'}</span></div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -921,7 +922,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                 {/* Footer: Signature and Stamp */}
                 <div className="pt-4 border-t border-slate-200 flex items-end justify-between">
                   <div className="text-xs font-semibold text-slate-800">
-                    Lugar y Fecha: <span className="font-bold">San Martín, {doc.date}</span>
+                    Lugar y Fecha: <span className="font-bold">San Martín, {formatDateDMY(doc.date)}</span>
                   </div>
                   <div className="text-center min-w-[200px]">
                     <img
@@ -974,7 +975,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                         {doc.fileType.toUpperCase()}
                       </span>
                       <div className="text-xs text-slate-600 mt-1 font-mono">
-                        Fecha: {doc.date}
+                        Fecha: {formatDateDMY(doc.date)}
                       </div>
                       <div className="text-[11px] text-slate-500 font-mono">
                         Ref: {doc.fileName}
@@ -1013,7 +1014,7 @@ ${doc.technicalDescription ? `DESCRIPCIÓN TÉCNICA DETALLADA:\n${doc.technicalD
                     <div>
                       <span className="text-[10px] text-slate-500 block uppercase font-semibold">Nacimiento / Edad</span>
                       <span className="text-slate-800">
-                        {patient?.patientBirthDate ? `${patient.patientBirthDate}` : 'S/D'}
+                        {patient?.patientBirthDate ? formatDateDMY(patient.patientBirthDate) : 'S/D'}
                       </span>
                     </div>
                   </div>

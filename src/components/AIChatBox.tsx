@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { SurgicalCase, Invoice } from '../types/surgical';
 import { formatCurrency, CurrencyCode } from '../lib/currency';
-import { getInvoiceUrgency, getDaysDifference } from '../lib/surgicalLogic';
+import { getInvoiceUrgency, getDaysDifference, formatDateDMY } from '../lib/surgicalLogic';
 
 interface AIChatBoxProps {
   isOpen: boolean;
@@ -109,7 +109,7 @@ export const AIChatBox: React.FC<AIChatBoxProps> = ({
         const days = Math.abs(getDaysDifference(inv.expectedCollectionDate));
         summary += `${idx + 1}. **${inv.invoiceNumber}** · ${inv.patientName} (${inv.insuranceProvider})\n` +
           `   - Monto: **${formatCurrency(inv.totalAmount, curr)}**\n` +
-          `   - Fecha estimada: ${inv.expectedCollectionDate} (Atraso: ${days} días)\n` +
+          `   - Fecha estimada: ${formatDateDMY(inv.expectedCollectionDate)} (Atraso: ${days} días)\n` +
           `   - Estado: ${inv.status}${inv.auditNotes ? ` (${inv.auditNotes})` : ''}\n\n`;
       });
       summary += '💡 Sugerencia: Se recomienda contactar a la auditoría de la obra social o sanatorio para verificar el número de liquidación.';
@@ -128,7 +128,7 @@ export const AIChatBox: React.FC<AIChatBoxProps> = ({
       scheduled.forEach((c, idx) => {
         summary += `${idx + 1}. **${c.patientName}** (HC: ${c.patientMedicalRecordNumber})\n` +
           `   - Procedimiento: ${c.procedureName}\n` +
-          `   - Fecha y Hora: ${c.surgeryDate} a las ${c.surgeryTime} hs\n` +
+          `   - Fecha y Hora: ${formatDateDMY(c.surgeryDate)} a las ${c.surgeryTime} hs\n` +
           `   - Clínica: ${c.estimatedSurgeryClinic} (${c.operatingRoom || 'Quirófano por asignar'})\n` +
           `   - Cirujano: ${c.surgeonName}\n\n`;
       });
@@ -146,7 +146,7 @@ export const AIChatBox: React.FC<AIChatBoxProps> = ({
       let summary = `📦 Hay ${casesWithMats.length} cirugía(s) con prótesis/insumos en estado SOLICITADO:\n\n`;
       casesWithMats.forEach(c => {
         const pending = (c.materials || []).filter(m => m.status === 'SOLICITADO');
-        summary += `• **${c.patientName}** · Cirugía: ${c.surgeryDate} en ${c.estimatedSurgeryClinic}\n`;
+        summary += `• **${c.patientName}** · Cirugía: ${formatDateDMY(c.surgeryDate)} en ${c.estimatedSurgeryClinic}\n`;
         pending.forEach(p => {
           summary += `   - ${p.description} (Cant: ${p.quantity}) - Proveedor: ${p.supplier}\n`;
         });
@@ -165,7 +165,7 @@ export const AIChatBox: React.FC<AIChatBoxProps> = ({
 
       let summary = `📋 Hay ${unbilled.length} cirugía(s) REALIZADA(S) que aún no tienen factura emitida:\n\n`;
       unbilled.forEach((c, idx) => {
-        summary += `${idx + 1}. **${c.patientName}** - ${c.procedureName} (Fecha: ${c.surgeryDate})\n` +
+        summary += `${idx + 1}. **${c.patientName}** - ${c.procedureName} (Fecha: ${formatDateDMY(c.surgeryDate)})\n` +
           `   - Sanatorio: ${c.estimatedSurgeryClinic} · Obra Social: ${c.insuranceProvider}\n\n`;
       });
       summary += '💡 Puedes hacer clic en "Generar Factura" directamente desde la tabla de casos para liquidarlas.';

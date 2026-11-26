@@ -10,20 +10,15 @@ import {
   Copy,
   Check,
   Search,
-  User,
-  Calendar,
-  ShieldCheck,
-  Clock,
-  RotateCcw,
-  CheckCircle2,
   FileText,
-  AlertCircle,
-  ExternalLink,
+  Save,
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { toPng } from 'html-to-image';
 import { MedicalCertificate, CertificateType, SurgicalCase } from '../types/surgical';
 import { CEMET_LOGO_SRC, FIRMA_SELLO_SRC } from '../assets/branding';
+import { formatDateDMY } from '../lib/surgicalLogic';
+import { DateDMYInput } from './DateDMYInput';
 
 interface CertificatesViewProps {
   certificates: MedicalCertificate[];
@@ -35,21 +30,46 @@ interface CertificatesViewProps {
   showToast?: (msg: string) => void;
 }
 
+interface DateDMYFieldProps {
+  label: string;
+  value: string;
+  onChange: (isoDate: string) => void;
+  required?: boolean;
+  id?: string;
+}
+
+const DateDMYField: React.FC<DateDMYFieldProps> = ({ label, value, onChange, required, id }) => (
+  <div>
+    <label htmlFor={id} className="text-[10px] text-slate-400 block mb-0.5">
+      {label}
+    </label>
+    <DateDMYInput
+      id={id}
+      value={value}
+      onChange={onChange}
+      required={required}
+      ariaLabel={label}
+    />
+  </div>
+);
+
 export const CertificatesView: React.FC<CertificatesViewProps> = ({
   certificates,
   cases,
-  insurances,
   onAddCertificate,
   onUpdateCertificate,
   onDeleteCertificate,
   showToast,
 }) => {
   const [selectedCertId, setSelectedCertId] = useState<string>(certificates[0]?.id || '');
+  const [editingCertId, setEditingCertId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [filterType, setFilterType] = useState<string>('ALL');
+  const [filterType] = useState<string>('ALL');
   const [isGeneratingPdf, setIsGeneratingPdf] = useState<boolean>(false);
   const [copiedText, setCopiedText] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // AI Prompt Assistant state
   const [isAiBoxOpen, setIsAiBoxOpen] = useState<boolean>(false);
@@ -76,6 +96,7 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     doctorSpecialty: 'Cirugía Hepatobilio Pancreática',
     provincialLicense: '440703',
     nationalLicense: '70212',
+    licenseType: 'NACIONAL',
     institution: 'CEMET - Centro de Metástasis Hepáticas',
     includeSignature: true,
     notes: '',
@@ -83,8 +104,12 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
 
   const [formData, setFormData] = useState<Omit<MedicalCertificate, 'id' | 'createdAt' | 'updatedAt'>>(initialFormState);
 
-  // Ref to the printable certificate sheet
+  // Refs for focus & print sheet
   const printSheetRef = useRef<HTMLDivElement>(null);
+  const editorContainerRef = useRef<HTMLDivElement>(null);
+  const patientInputRef = useRef<HTMLInputElement>(null);
+  const rpInputRef = useRef<HTMLTextAreaElement>(null);
+  const indicationsInputRef = useRef<HTMLTextAreaElement>(null);
 
   const activeCert = certificates.find(c => c.id === selectedCertId) || certificates[0];
 
@@ -103,11 +128,13 @@ export const CertificatesView: React.FC<CertificatesViewProps> = ({
     const selectedCase = cases.find(c => c.id === caseId);
     if (!selectedCase) return;
 
+    const formattedBirthDate = formatDateDMY(selectedCase.patientBirthDate || '');
     setFormData(prev => ({
       ...prev,
       patientName: selectedCase.patientName,
       patientDni: selectedCase.patientDni || '',
-      patientBirthDate: selectedCase.patientBirthDate || '',
+      patientBirthDate: formattedBirthDate,
+      patientAge: formattedBirthDate || prev.patientAge,
       insuranceProvider: selectedCase.insuranceProvider || prev.insuranceProvider,
       insuranceAffiliateNumber: selectedCase.insuranceAffiliateNumber || '',
       diagnosis: selectedCase.operativeDiagnosis || selectedCase.preoperativeDiagnosis || selectedCase.procedureName || '',
@@ -315,40 +342,88 @@ Certifico que ${nameDisplay} se encuentra cursando postoperatorio de ${diag}, re
         docLicenseType = 'PROVINCIAL';
       }
 
-      setFormData(prev => ({
-        ...prev,
-        patientName: patient || prev.patientName,
-        patientDni: dni || prev.patientDni,
+      const todayISO = new Date().toISOString().split('T')[0];
+      const generatedDraft: Omit<MedicalCertificate, 'id' | 'createdAt' | 'updatedAt'> = {
+        ...initialFormState,
+        certificateNumber: `CEMET-2026-${String(certificates.length + 1).padStart(3, '0')}`,
+        issueDate: todayISO,
+        validFromDate: todayISO,
+        patientName: patient || 'Paciente a completar',
+        patientDni: dni,
         insuranceProvider: insurance,
-        insuranceAffiliateNumber: affiliate || prev.insuranceAffiliateNumber,
+        insuranceAffiliateNumber: affiliate,
         diagnosis: diag,
         type: docType,
         rpText: rp,
         indicationsText: indications,
         doctorSpecialty: docSpecialty,
         licenseType: docLicenseType,
-      }));
+      };
 
+      const created = onAddCertificate(generatedDraft);
+      setFormData(generatedDraft);
+      setSelectedCertId(created.id);
+      setEditingCertId(created.id);
+      setFormError(null);
       setIsEditing(true);
       setIsAiThinking(false);
       setIsAiBoxOpen(false);
-      if (showToast) showToast('¡Plantilla armada con IA con éxito! Revisa los datos y descárgala en PDF.');
-    }, 700);
+      if (showToast) showToast('¡Certificado generado con IA! Ya puedes editar cualquier dato antes o después de guardar.');
+    }, 500);
   };
 
   // Start new empty certificate
   const handleStartNew = () => {
+    const todayISO = new Date().toISOString().split('T')[0];
+    setEditingCertId(null);
+    setFormError(null);
     setFormData({
       ...initialFormState,
       certificateNumber: `CEMET-2026-${String(certificates.length + 1).padStart(3, '0')}`,
-      issueDate: new Date().toISOString().split('T')[0],
-      validFromDate: new Date().toISOString().split('T')[0],
+      issueDate: todayISO,
+      validFromDate: todayISO,
     });
     setIsEditing(true);
+    setTimeout(() => patientInputRef.current?.focus(), 60);
+  };
+
+  // Duplicate an existing certificate into a new editable draft
+  const handleDuplicate = (cert: MedicalCertificate) => {
+    const todayISO = new Date().toISOString().split('T')[0];
+    setEditingCertId(null);
+    setFormError(null);
+    setFormData({
+      certificateNumber: `CEMET-2026-${String(certificates.length + 1).padStart(3, '0')}`,
+      type: cert.type,
+      issueDate: todayISO,
+      validFromDate: todayISO,
+      patientName: cert.patientName,
+      patientDni: cert.patientDni,
+      patientBirthDate: cert.patientBirthDate || '',
+      patientAge: cert.patientAge || '',
+      patientGender: cert.patientGender || '',
+      insuranceProvider: cert.insuranceProvider,
+      insuranceAffiliateNumber: cert.insuranceAffiliateNumber,
+      diagnosis: cert.diagnosis,
+      rpText: cert.rpText,
+      indicationsText: cert.indicationsText,
+      doctorName: cert.doctorName,
+      doctorSpecialty: cert.doctorSpecialty,
+      provincialLicense: cert.provincialLicense,
+      nationalLicense: cert.nationalLicense,
+      licenseType: cert.licenseType || (cert.doctorSpecialty === 'Cirugía Gral' ? 'NACIONAL' : 'PROVINCIAL'),
+      institution: cert.institution,
+      includeSignature: cert.includeSignature,
+      notes: cert.notes || '',
+    });
+    setIsEditing(true);
+    if (showToast) showToast('Copia lista para editar. Presiona "Guardar Cambios" para crear el nuevo certificado.');
+    setTimeout(() => patientInputRef.current?.focus(), 60);
   };
 
   // Start editing existing certificate
-  const handleStartEdit = (cert: MedicalCertificate) => {
+  const handleStartEdit = (cert: MedicalCertificate, focusTarget?: 'patient' | 'rp' | 'indications') => {
+    setFormError(null);
     setFormData({
       certificateNumber: cert.certificateNumber || '',
       type: cert.type,
@@ -374,31 +449,69 @@ Certifico que ${nameDisplay} se encuentra cursando postoperatorio de ${diag}, re
       notes: cert.notes || '',
     });
     setSelectedCertId(cert.id);
+    setEditingCertId(cert.id);
     setIsEditing(true);
+
+    setTimeout(() => {
+      editorContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (focusTarget === 'rp') rpInputRef.current?.focus();
+      else if (focusTarget === 'indications') indicationsInputRef.current?.focus();
+      else if (focusTarget === 'patient') patientInputRef.current?.focus();
+    }, 60);
   };
 
-  // Save certificate
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
+  // Persist current formData cleanly (used on explicit Save and auto-sync before PDF/Print)
+  const persistCurrentEdits = (exitEditMode: boolean): boolean => {
     if (!formData.patientName.trim()) {
-      alert('Por favor ingrese el nombre del paciente');
-      return;
+      setFormError('Por favor ingrese el nombre del paciente antes de guardar.');
+      patientInputRef.current?.focus();
+      return false;
     }
+    setFormError(null);
 
-    if (activeCert && isEditing && selectedCertId) {
-      onUpdateCertificate(selectedCertId, formData);
+    if (editingCertId) {
+      onUpdateCertificate(editingCertId, formData);
+      setSelectedCertId(editingCertId);
       if (showToast) showToast('Certificado actualizado correctamente.');
     } else {
       const created = onAddCertificate(formData);
       setSelectedCertId(created.id);
+      setEditingCertId(created.id);
       if (showToast) showToast('Nuevo certificado creado y guardado.');
     }
-    setIsEditing(false);
+
+    if (exitEditMode) {
+      setIsEditing(false);
+    }
+    return true;
+  };
+
+  // Save certificate
+  const handleSave = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    persistCurrentEdits(true);
+  };
+
+  const handleConfirmDelete = (certId: string) => {
+    const remaining = certificates.filter(c => c.id !== certId);
+    onDeleteCertificate(certId);
+    setConfirmDeleteId(null);
+    if (selectedCertId === certId) {
+      setSelectedCertId(remaining[0]?.id || '');
+    }
+    if (editingCertId === certId) {
+      setEditingCertId(null);
+      setIsEditing(false);
+    }
+    if (showToast) showToast('Certificado eliminado.');
   };
 
   // Direct PDF Download using toPng (html-to-image) & jsPDF in A4 Landscape
   const handleDownloadPdf = async () => {
     if (!printSheetRef.current) return;
+    if (isEditing && formData.patientName.trim()) {
+      persistCurrentEdits(false);
+    }
     setIsGeneratingPdf(true);
 
     try {
@@ -407,6 +520,7 @@ Certifico que ${nameDisplay} se encuentra cursando postoperatorio de ${diag}, re
         quality: 0.98,
         pixelRatio: 2.5,
         backgroundColor: '#ffffff',
+        filter: (node) => !(node instanceof HTMLElement && node.dataset?.noPdf === 'true'),
       });
 
       // A4 Landscape is 297mm x 210mm
@@ -422,7 +536,7 @@ Certifico que ${nameDisplay} se encuentra cursando postoperatorio de ${diag}, re
       pdf.addImage(dataUrl, 'PNG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
 
       const targetPatient = (isEditing ? formData.patientName : activeCert?.patientName) || 'Paciente';
-      const targetDate = (isEditing ? formData.issueDate : activeCert?.issueDate) || 'fecha';
+      const targetDate = formatDateDMY(isEditing ? formData.issueDate : activeCert?.issueDate).replace(/\//g, '-') || 'fecha';
       const cleanPatient = targetPatient.replace(/\s+/g, '_');
       const filename = `Receta_CEMET_${cleanPatient}_${targetDate}.pdf`;
 
@@ -439,6 +553,9 @@ Certifico que ${nameDisplay} se encuentra cursando postoperatorio de ${diag}, re
 
   // Print using Browser Print Dialog
   const handlePrint = () => {
+    if (isEditing && formData.patientName.trim()) {
+      persistCurrentEdits(false);
+    }
     window.print();
   };
 
@@ -453,7 +570,7 @@ CEMET - Centro de Metástasis Hepáticas
 ------------------------------------------------
 *Paciente:* ${cert.patientName}
 *DNI:* ${cert.patientDni} | *Obra Social:* ${cert.insuranceProvider} (N° ${cert.insuranceAffiliateNumber})
-*Fecha:* ${cert.issueDate}
+*Fecha:* ${formatDateDMY(cert.issueDate)}
 *Diagnóstico:* ${cert.diagnosis}
 
 *Rp./ Prescripción:*
@@ -575,127 +692,46 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
 
       {/* MAIN TWO-COLUMN WORKSPACE: LEFT LIST & EDITOR / RIGHT OFFICIAL TEMPLATE PREVIEW */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN: HISTORIAL / LIST & EDIT FORM (4 Cols on LG) */}
+        {/* LEFT COLUMN: EDITOR (WHEN ACTIVE) & HISTORIAL (4 Cols on LG) */}
         <div className="lg:col-span-4 space-y-4">
-          {/* Certificate Selector / Historial */}
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-cyan-400" />
-                <span>Historial de Certificados ({certificates.length})</span>
-              </h3>
-              {isEditing && (
-                <button
-                  onClick={() => setIsEditing(false)}
-                  className="text-[11px] text-cyan-400 hover:underline cursor-pointer"
-                >
-                  Ver Vista Previa
-                </button>
-              )}
-            </div>
-
-            {/* Search Input */}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Buscar por paciente, DNI o N°..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-cyan-500"
-              />
-            </div>
-
-            {/* Certificate List */}
-            <div className="space-y-1.5 max-h-[280px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-800">
-              {filteredCertificates.map(cert => {
-                const isSelected = cert.id === selectedCertId && !isEditing;
-                return (
-                  <div
-                    key={cert.id}
-                    onClick={() => {
-                      setSelectedCertId(cert.id);
-                      setIsEditing(false);
-                    }}
-                    className={`p-2.5 rounded-xl border text-xs cursor-pointer transition ${
-                      isSelected
-                        ? 'bg-cyan-950/40 border-cyan-500/60 shadow-xs ring-1 ring-cyan-500/30'
-                        : 'bg-slate-950/60 hover:bg-slate-800 border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-bold text-white text-[13px] truncate max-w-[160px]">
-                        {cert.patientName}
-                      </span>
-                      <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/80 px-1.5 py-0.5 rounded border border-cyan-800/40">
-                        {cert.certificateNumber || cert.issueDate}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>{cert.insuranceProvider} · DNI {cert.patientDni || 'S/D'}</span>
-                      <span className="text-[10px] text-slate-500">{cert.issueDate}</span>
-                    </div>
-
-                    <div className="mt-1 text-[10px] text-slate-400 truncate">
-                      {cert.type === 'REPOSO_LABORAL' ? '🩺 Reposo Laboral' : cert.type === 'RECETA_FARMACOLOGICA' ? '💊 Receta' : '📋 Certificado Médico'} · {cert.diagnosis || 'Consulta'}
-                    </div>
-
-                    {/* Actions on Item */}
-                    <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-end gap-2">
-                      <button
-                        onClick={e => {
-                          e.stopPropagation();
-                          handleStartEdit(cert);
-                        }}
-                        className="text-[10px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 p-1 hover:bg-slate-800 rounded"
-                        title="Modificar datos del certificado"
-                      >
-                        <Edit3 className="w-3 h-3" />
-                        <span>Editar</span>
-                      </button>
-
-                      <button
-                        onClick={e => {
-                          e.stopPropagation();
-                          if (confirm(`¿Eliminar certificado de ${cert.patientName}?`)) {
-                            onDeleteCertificate(cert.id);
-                            if (showToast) showToast('Certificado eliminado.');
-                          }
-                        }}
-                        className="text-[10px] text-rose-400 hover:text-rose-300 flex items-center gap-1 p-1 hover:bg-rose-500/10 rounded"
-                        title="Eliminar del historial"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {filteredCertificates.length === 0 && (
-                <div className="py-6 text-center text-xs text-slate-500">
-                  No se encontraron certificados coincidentes.
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* EDIT FORM (Visible when editing or creating) */}
+          {/* EDIT FORM (Shown on top when editing or creating so changes sit directly beside preview) */}
           {isEditing && (
-            <div className="bg-slate-900 border border-cyan-500/40 rounded-2xl p-4 shadow-xl space-y-4">
+            <div
+              ref={editorContainerRef}
+              className="bg-slate-900 border-2 border-cyan-500/60 rounded-2xl p-4 shadow-xl space-y-4"
+            >
               <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
-                  <Edit3 className="w-4 h-4" />
-                  <span>Editor de Datos del Certificado</span>
-                </h3>
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                    <Edit3 className="w-4 h-4" />
+                    <span>{editingCertId ? 'Editando Certificado' : 'Nuevo Certificado / Receta'}</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[230px]">
+                    {editingCertId
+                      ? `${formData.patientName || 'Sin nombre'} (${formData.certificateNumber || 'S/N'})`
+                      : 'Complete o edite los campos y guarde los cambios'}
+                  </p>
+                </div>
                 <button
-                  onClick={() => setIsEditing(false)}
-                  className="text-xs text-slate-400 hover:text-white"
+                  type="button"
+                  onClick={() => {
+                    setIsEditing(false);
+                    setFormError(null);
+                  }}
+                  className="text-xs text-slate-400 hover:text-white cursor-pointer"
                 >
                   ✕ Cancelar
                 </button>
               </div>
+
+              {formError && (
+                <div
+                  role="alert"
+                  className="bg-rose-950/80 border border-rose-500/70 text-rose-200 rounded-lg px-3 py-2 text-xs font-medium"
+                >
+                  {formError}
+                </div>
+              )}
 
               {/* Quick Patient Selector from existing Surgical Cases */}
               <div className="space-y-1">
@@ -766,18 +802,25 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
               <form onSubmit={handleSave} className="space-y-3 pt-2 border-t border-slate-800">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-slate-400 block mb-0.5">Fecha de Emisión</label>
-                    <input
-                      type="date"
-                      value={formData.issueDate}
-                      onChange={e => setFormData({ ...formData, issueDate: e.target.value, validFromDate: e.target.value })}
+                    <label htmlFor="cert-type" className="text-[10px] text-slate-400 block mb-0.5">Tipo de Documento</label>
+                    <select
+                      id="cert-type"
+                      value={formData.type}
+                      onChange={e => setFormData({ ...formData, type: e.target.value as CertificateType })}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-white"
-                      required
-                    />
+                    >
+                      <option value="REPOSO_LABORAL">Reposo Laboral</option>
+                      <option value="RECETA_FARMACOLOGICA">Receta Farmacológica</option>
+                      <option value="APTITUD_QUIRURGICA">Aptitud Quirúrgica</option>
+                      <option value="INDICACION_QUIRURGICA">Indicación Quirúrgica</option>
+                      <option value="ALTA_MEDICA">Alta Médica</option>
+                      <option value="CONSTANCIA_ATENCION">Constancia de Atención</option>
+                    </select>
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400 block mb-0.5">N° Certificado / Folio</label>
+                    <label htmlFor="cert-number" className="text-[10px] text-slate-400 block mb-0.5">N° Certificado / Folio</label>
                     <input
+                      id="cert-number"
                       type="text"
                       value={formData.certificateNumber || ''}
                       onChange={e => setFormData({ ...formData, certificateNumber: e.target.value })}
@@ -787,22 +830,41 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                   </div>
                 </div>
 
+                <div className="grid grid-cols-2 gap-2">
+                  <DateDMYField
+                    id="cert-issue-date"
+                    label="Fecha de Emisión (DD/MM/AAAA)"
+                    value={formData.issueDate}
+                    onChange={iso => setFormData({ ...formData, issueDate: iso, validFromDate: iso })}
+                    required
+                  />
+                  <DateDMYField
+                    id="cert-valid-from"
+                    label="Válida desde (DD/MM/AAAA)"
+                    value={formData.validFromDate || formData.issueDate}
+                    onChange={iso => setFormData({ ...formData, validFromDate: iso })}
+                  />
+                </div>
+
                 <div>
-                  <label className="text-[10px] text-slate-400 block mb-0.5">Nombre Completo del Paciente *</label>
+                  <label htmlFor="cert-patient-name" className="text-[10px] text-slate-400 block mb-0.5">Nombre Completo del Paciente *</label>
                   <input
+                    id="cert-patient-name"
+                    ref={patientInputRef}
                     type="text"
                     value={formData.patientName}
                     onChange={e => setFormData({ ...formData, patientName: e.target.value })}
                     placeholder="Ej: Fernandez Facundo"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-white font-bold"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs text-white font-bold focus:outline-hidden focus:border-cyan-500"
                     required
                   />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="text-[10px] text-slate-400 block mb-0.5">DNI</label>
+                    <label htmlFor="cert-dni" className="text-[10px] text-slate-400 block mb-0.5">DNI</label>
                     <input
+                      id="cert-dni"
                       type="text"
                       value={formData.patientDni}
                       onChange={e => setFormData({ ...formData, patientDni: e.target.value })}
@@ -811,18 +873,20 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400 block mb-0.5">F. Nac. / Edad</label>
+                    <label htmlFor="cert-age" className="text-[10px] text-slate-400 block mb-0.5">F. Nac. (DD/MM/AAAA) / Edad</label>
                     <input
+                      id="cert-age"
                       type="text"
-                      value={formData.patientAge || ''}
-                      onChange={e => setFormData({ ...formData, patientAge: e.target.value })}
-                      placeholder="37 años"
+                      value={formData.patientAge || formData.patientBirthDate || ''}
+                      onChange={e => setFormData({ ...formData, patientAge: e.target.value, patientBirthDate: e.target.value })}
+                      placeholder="02/05/2004 o 37 años"
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-white"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400 block mb-0.5">Sexo</label>
+                    <label htmlFor="cert-gender" className="text-[10px] text-slate-400 block mb-0.5">Sexo</label>
                     <select
+                      id="cert-gender"
                       value={formData.patientGender || ''}
                       onChange={e => setFormData({ ...formData, patientGender: e.target.value as any })}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg p-1.5 text-xs text-white"
@@ -837,8 +901,9 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] text-slate-400 block mb-0.5">Obra Social / Prepaga</label>
+                    <label htmlFor="cert-insurance" className="text-[10px] text-slate-400 block mb-0.5">Obra Social / Prepaga</label>
                     <input
+                      id="cert-insurance"
                       type="text"
                       value={formData.insuranceProvider}
                       onChange={e => setFormData({ ...formData, insuranceProvider: e.target.value })}
@@ -847,8 +912,9 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] text-slate-400 block mb-0.5">Credencial N°</label>
+                    <label htmlFor="cert-affiliate" className="text-[10px] text-slate-400 block mb-0.5">Credencial N°</label>
                     <input
+                      id="cert-affiliate"
                       type="text"
                       value={formData.insuranceAffiliateNumber}
                       onChange={e => setFormData({ ...formData, insuranceAffiliateNumber: e.target.value })}
@@ -859,8 +925,9 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                 </div>
 
                 <div>
-                  <label className="text-[10px] text-slate-400 block mb-0.5">Diagnóstico / Motivo</label>
+                  <label htmlFor="cert-diagnosis" className="text-[10px] text-slate-400 block mb-0.5">Diagnóstico / Motivo</label>
                   <input
+                    id="cert-diagnosis"
                     type="text"
                     value={formData.diagnosis}
                     onChange={e => setFormData({ ...formData, diagnosis: e.target.value })}
@@ -871,10 +938,12 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
 
                 {/* RP TEXTAREA */}
                 <div>
-                  <label className="text-[11px] font-bold text-cyan-300 block mb-0.5">
+                  <label htmlFor="cert-rp-text" className="text-[11px] font-bold text-cyan-300 block mb-0.5">
                     Rp./ (Lado Izquierdo - Medicamentos o Texto de Certificado):
                   </label>
                   <textarea
+                    id="cert-rp-text"
+                    ref={rpInputRef}
                     value={formData.rpText}
                     onChange={e => setFormData({ ...formData, rpText: e.target.value })}
                     rows={6}
@@ -885,10 +954,12 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
 
                 {/* INDICACIONES TEXTAREA */}
                 <div>
-                  <label className="text-[11px] font-bold text-cyan-300 block mb-0.5">
+                  <label htmlFor="cert-indications-text" className="text-[11px] font-bold text-cyan-300 block mb-0.5">
                     Indicaciones (Lado Derecho - Pautas, Cuidados y Controles):
                   </label>
                   <textarea
+                    id="cert-indications-text"
+                    ref={indicationsInputRef}
                     value={formData.indicationsText}
                     onChange={e => setFormData({ ...formData, indicationsText: e.target.value })}
                     rows={6}
@@ -902,10 +973,21 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Encabezado Médico & Matrícula
                   </div>
+                  <div>
+                    <label htmlFor="cert-doctor-name" className="text-[10px] text-slate-400 block mb-0.5">Médico</label>
+                    <input
+                      id="cert-doctor-name"
+                      type="text"
+                      value={formData.doctorName}
+                      onChange={e => setFormData({ ...formData, doctorName: e.target.value })}
+                      className="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-xs text-white"
+                    />
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] text-slate-400 block mb-0.5">Especialidad</label>
+                      <label htmlFor="cert-specialty" className="text-[10px] text-slate-400 block mb-0.5">Especialidad</label>
                       <select
+                        id="cert-specialty"
                         value={formData.doctorSpecialty}
                         onChange={e => setFormData({ ...formData, doctorSpecialty: e.target.value })}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-xs text-white"
@@ -915,8 +997,9 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                       </select>
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-400 block mb-0.5">Matrícula en Encabezado</label>
+                      <label htmlFor="cert-license-type" className="text-[10px] text-slate-400 block mb-0.5">Matrícula en Encabezado</label>
                       <select
+                        id="cert-license-type"
                         value={formData.licenseType || 'NACIONAL'}
                         onChange={e => setFormData({ ...formData, licenseType: e.target.value as 'PROVINCIAL' | 'NACIONAL' })}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-xs text-white font-medium"
@@ -933,6 +1016,7 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                   <span className="text-slate-300">Incluir Firma y Sello Digital del Dr. Ciavarelli</span>
                   <input
                     type="checkbox"
+                    aria-label="Incluir Firma y Sello Digital del Dr. Ciavarelli"
                     checked={formData.includeSignature}
                     onChange={e => setFormData({ ...formData, includeSignature: e.target.checked })}
                     className="w-4 h-4 accent-cyan-500 rounded cursor-pointer"
@@ -943,13 +1027,17 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                 <div className="flex items-center gap-2 pt-2">
                   <button
                     type="submit"
-                    className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs shadow-md transition cursor-pointer"
+                    className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs shadow-md transition cursor-pointer flex items-center justify-center gap-1.5"
                   >
-                    Guardar y Previsualizar
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{editingCertId ? 'Guardar Certificado' : 'Crear y Guardar Certificado'}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setIsEditing(false)}
+                    onClick={() => {
+                      setIsEditing(false);
+                      setFormError(null);
+                    }}
                     className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs transition cursor-pointer"
                   >
                     Cancelar
@@ -958,35 +1046,229 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
               </form>
             </div>
           )}
+
+          {/* Certificate Selector / Historial */}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-cyan-400" />
+                <span>Historial de Certificados ({certificates.length})</span>
+              </h3>
+              {isEditing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditing(false);
+                    setFormError(null);
+                  }}
+                  className="text-[11px] text-cyan-400 hover:underline cursor-pointer"
+                >
+                  Ver Vista Previa
+                </button>
+              )}
+            </div>
+
+            {/* Search Input */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Buscar por paciente, DNI o N°..."
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-cyan-500"
+              />
+            </div>
+
+            {/* Certificate List */}
+            <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-slate-800">
+              {filteredCertificates.map(cert => {
+                const isSelected = cert.id === selectedCertId;
+                const isBeingEdited = isEditing && editingCertId === cert.id;
+                const isConfirmingDelete = confirmDeleteId === cert.id;
+                return (
+                  <div
+                    key={cert.id}
+                    onClick={() => {
+                      setSelectedCertId(cert.id);
+                      setIsEditing(false);
+                      setFormError(null);
+                      setConfirmDeleteId(null);
+                    }}
+                    className={`p-2.5 rounded-xl border text-xs cursor-pointer transition ${
+                      isBeingEdited
+                        ? 'bg-cyan-950/60 border-cyan-400 shadow-xs ring-1 ring-cyan-400/50'
+                        : isSelected
+                        ? 'bg-cyan-950/40 border-cyan-500/60 shadow-xs ring-1 ring-cyan-500/30'
+                        : 'bg-slate-950/60 hover:bg-slate-800 border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1 gap-1.5">
+                      <span className="font-bold text-white text-[13px] truncate max-w-[155px]">
+                        {cert.patientName}
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isBeingEdited && (
+                          <span className="text-[9px] font-bold uppercase bg-cyan-500 text-slate-950 px-1.5 py-0.5 rounded">
+                            Editando
+                          </span>
+                        )}
+                        <span className="text-[10px] font-mono text-cyan-400 bg-cyan-950/80 px-1.5 py-0.5 rounded border border-cyan-800/40">
+                          {cert.certificateNumber || formatDateDMY(cert.issueDate)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>{cert.insuranceProvider || 'Particular'} · DNI {cert.patientDni || 'S/D'}</span>
+                      <span className="text-[10px] text-slate-400 font-mono">{formatDateDMY(cert.issueDate)}</span>
+                    </div>
+
+                    <div className="mt-1 text-[10px] text-slate-400 truncate">
+                      {cert.type === 'REPOSO_LABORAL' ? '🩺 Reposo Laboral' : cert.type === 'RECETA_FARMACOLOGICA' ? '💊 Receta' : '📋 Certificado Médico'} · {cert.diagnosis || 'Consulta'}
+                    </div>
+
+                    {/* Actions on Item */}
+                    <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          handleStartEdit(cert);
+                        }}
+                        aria-label={`Editar certificado de ${cert.patientName}`}
+                        className="text-[10px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 px-1.5 py-1 hover:bg-slate-800 rounded cursor-pointer"
+                        title="Editar certificado"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Editar</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          handleDuplicate(cert);
+                        }}
+                        aria-label={`Duplicar certificado de ${cert.patientName}`}
+                        className="text-[10px] text-slate-300 hover:text-white flex items-center gap-1 px-1.5 py-1 hover:bg-slate-800 rounded cursor-pointer"
+                        title="Crear una copia editable nueva"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Duplicar</span>
+                      </button>
+
+                      {isConfirmingDelete ? (
+                        <div className="flex items-center gap-1 bg-rose-950/70 border border-rose-500/50 rounded px-1.5 py-0.5" onClick={e => e.stopPropagation()}>
+                          <span className="text-[10px] text-rose-200">¿Eliminar?</span>
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmDelete(cert.id)}
+                            className="text-[10px] font-bold text-rose-300 hover:text-white px-1 cursor-pointer"
+                          >
+                            Sí
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="text-[10px] text-slate-300 hover:text-white px-1 cursor-pointer"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setConfirmDeleteId(cert.id);
+                          }}
+                          aria-label={`Eliminar certificado de ${cert.patientName}`}
+                          className="text-[10px] text-rose-400 hover:text-rose-300 flex items-center gap-1 p-1 hover:bg-rose-500/10 rounded cursor-pointer"
+                          title="Eliminar del historial"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {filteredCertificates.length === 0 && (
+                <div className="py-6 text-center text-xs text-slate-500">
+                  No se encontraron certificados coincidentes.
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* RIGHT COLUMN: OFFICIAL TEMPLATE PREVIEW & PDF DOWNLOAD BAR (8 Cols on LG) */}
         <div className="lg:col-span-8 space-y-4">
           {/* Action Toolbar on Top of Preview */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold text-slate-300">
                 Vista Previa Oficial (Formato A4 Apaisado / Doble Talón CEMET)
               </span>
               <span className="text-[10px] bg-slate-800 text-cyan-300 px-2 py-0.5 rounded-full font-mono border border-slate-700">
                 {currentDisplayCert?.certificateNumber || 'Borrador'}
               </span>
+              {isEditing && (
+                <span className="text-[10px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 px-2 py-0.5 rounded-full font-semibold">
+                  Modo Edición Activo
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Edit button */}
-              {!isEditing && activeCert && (
-                <button
-                  onClick={() => handleStartEdit(activeCert)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded-lg text-xs font-semibold transition cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Modificar Datos</span>
-                </button>
-              )}
+              {isEditing ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleSave()}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-md shadow-emerald-600/20 transition cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{editingCertId ? 'Guardar Certificado' : 'Crear y Guardar Certificado'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditing(false);
+                      setFormError(null);
+                    }}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg text-xs font-medium transition cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </>
+              ) : activeCert ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleStartEdit(activeCert)}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-cyan-950/80 hover:bg-cyan-900 text-cyan-200 border border-cyan-500/60 rounded-lg text-xs font-bold transition cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Editar Certificado</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDuplicate(activeCert)}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-medium transition cursor-pointer"
+                    title="Crear una copia editable a partir de este certificado"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Duplicar</span>
+                  </button>
+                </>
+              ) : null}
 
               {/* Copy text button */}
               <button
+                type="button"
                 onClick={handleCopyText}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-medium transition cursor-pointer"
                 title="Copiar texto formateado para enviar por WhatsApp al paciente"
@@ -997,6 +1279,7 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
 
               {/* Native Print button */}
               <button
+                type="button"
                 onClick={handlePrint}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-medium transition cursor-pointer"
                 title="Imprimir directamente en hoja A4 apaisada"
@@ -1007,6 +1290,7 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
 
               {/* Direct PDF Download button */}
               <button
+                type="button"
                 onClick={handleDownloadPdf}
                 disabled={isGeneratingPdf}
                 className="flex items-center gap-1.5 px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-bold rounded-lg text-xs shadow-md shadow-cyan-500/20 transition cursor-pointer active:scale-95"
@@ -1070,19 +1354,32 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                         <div>Matrícula Prov.: {currentDisplayCert?.provincialLicense || '440703'}</div>
                       )}
                       <div className="text-[10px] text-slate-500 mt-1 font-mono">
-                        Válida desde: {currentDisplayCert?.validFromDate || currentDisplayCert?.issueDate || '23/10/2026'}
+                        Válida desde: {formatDateDMY(currentDisplayCert?.validFromDate || currentDisplayCert?.issueDate) || '23/10/2026'}
                       </div>
                     </div>
                   </div>
 
                   {/* Patient Data Row Left */}
-                  <div className="py-2.5 border-b border-slate-300 text-[11px] leading-relaxed text-slate-800">
-                    <div className="font-bold text-[12px] text-slate-950">
-                      Paciente: <span className="font-extrabold text-slate-900">{currentDisplayCert?.patientName || '__________________________'}</span>
+                  <div className="py-2.5 border-b border-slate-300 text-[11px] leading-relaxed text-slate-800 relative group">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-bold text-[12px] text-slate-950">
+                        Paciente: <span className="font-extrabold text-slate-900">{currentDisplayCert?.patientName || '__________________________'}</span>
+                      </div>
+                      {!isEditing && activeCert && (
+                        <button
+                          type="button"
+                          data-no-pdf="true"
+                          onClick={() => handleStartEdit(activeCert, 'patient')}
+                          className="print:hidden text-[9px] font-semibold text-cyan-700 hover:text-cyan-900 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-1.5 py-0.5 rounded opacity-80 group-hover:opacity-100 transition cursor-pointer"
+                          title="Editar datos del paciente"
+                        >
+                          ✎ Editar
+                        </button>
+                      )}
                     </div>
                     <div className="grid grid-cols-3 gap-2 mt-0.5">
                       <div>DNI: <span className="font-medium">{currentDisplayCert?.patientDni || '_______________'}</span></div>
-                      <div>F. Nac.: <span className="font-medium">{currentDisplayCert?.patientAge || currentDisplayCert?.patientBirthDate || '__________'}</span></div>
+                      <div>F. Nac.: <span className="font-medium">{formatDateDMY(currentDisplayCert?.patientBirthDate) || formatDateDMY(currentDisplayCert?.patientAge) || '__________'}</span></div>
                       <div>Sexo: <span className="font-medium">{currentDisplayCert?.patientGender || '___'}</span></div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 mt-0.5">
@@ -1097,8 +1394,19 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                   </div>
 
                   {/* Rp Title */}
-                  <div className="pt-3 pb-1">
+                  <div className="pt-3 pb-1 flex items-center justify-between">
                     <span className="text-sm font-black text-slate-900 tracking-wide font-serif">Rp./</span>
+                    {!isEditing && activeCert && (
+                      <button
+                        type="button"
+                        data-no-pdf="true"
+                        onClick={() => handleStartEdit(activeCert, 'rp')}
+                        className="print:hidden text-[9px] font-semibold text-cyan-700 hover:text-cyan-900 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-1.5 py-0.5 rounded transition cursor-pointer"
+                        title="Editar texto de Rp./"
+                      >
+                        ✎ Editar Rp./
+                      </button>
+                    )}
                   </div>
 
                   {/* Rp Body Content */}
@@ -1114,7 +1422,7 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                 {/* Footer Left Half */}
                 <div className="pt-4 border-t border-slate-200 flex items-end justify-between">
                   <div className="text-[11px] font-semibold text-slate-800">
-                    Fecha: <span className="font-bold">{currentDisplayCert?.issueDate || '23/10/2026'}</span>
+                    Fecha: <span className="font-bold">{formatDateDMY(currentDisplayCert?.issueDate) || '23/10/2026'}</span>
                   </div>
 
                   {/* Signature and Stamp */}
@@ -1176,7 +1484,7 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                         <div>Matrícula Prov.: {currentDisplayCert?.provincialLicense || '440703'}</div>
                       )}
                       <div className="text-[10px] text-slate-500 mt-1 font-mono">
-                        Válida desde: {currentDisplayCert?.validFromDate || currentDisplayCert?.issueDate || '23/10/2026'}
+                        Válida desde: {formatDateDMY(currentDisplayCert?.validFromDate || currentDisplayCert?.issueDate) || '23/10/2026'}
                       </div>
                     </div>
                   </div>
@@ -1188,7 +1496,7 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                     </div>
                     <div className="grid grid-cols-3 gap-2 mt-0.5">
                       <div>DNI: <span className="font-medium">{currentDisplayCert?.patientDni || '_______________'}</span></div>
-                      <div>F. Nac.: <span className="font-medium">{currentDisplayCert?.patientAge || currentDisplayCert?.patientBirthDate || '__________'}</span></div>
+                      <div>F. Nac.: <span className="font-medium">{formatDateDMY(currentDisplayCert?.patientBirthDate) || formatDateDMY(currentDisplayCert?.patientAge) || '__________'}</span></div>
                       <div>Sexo: <span className="font-medium">{currentDisplayCert?.patientGender || '___'}</span></div>
                     </div>
                     <div className="grid grid-cols-2 gap-2 mt-0.5">
@@ -1203,8 +1511,19 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                   </div>
 
                   {/* Indicaciones Title */}
-                  <div className="pt-3 pb-1">
+                  <div className="pt-3 pb-1 flex items-center justify-between">
                     <span className="text-sm font-bold text-slate-900 tracking-wide">Indicaciones:</span>
+                    {!isEditing && activeCert && (
+                      <button
+                        type="button"
+                        data-no-pdf="true"
+                        onClick={() => handleStartEdit(activeCert, 'indications')}
+                        className="print:hidden text-[9px] font-semibold text-cyan-700 hover:text-cyan-900 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-1.5 py-0.5 rounded transition cursor-pointer"
+                        title="Editar indicaciones médicas"
+                      >
+                        ✎ Editar Indicaciones
+                      </button>
+                    )}
                   </div>
 
                   {/* Indicaciones Body Content */}
@@ -1220,7 +1539,7 @@ Válido para presentación ante obra social, sanatorio o ámbito laboral.`;
                 {/* Footer Right Half */}
                 <div className="pt-4 border-t border-slate-200 flex items-end justify-between">
                   <div className="text-[11px] font-semibold text-slate-800">
-                    Fecha: <span className="font-bold">{currentDisplayCert?.issueDate || '23/10/2026'}</span>
+                    Fecha: <span className="font-bold">{formatDateDMY(currentDisplayCert?.issueDate) || '23/10/2026'}</span>
                   </div>
 
                   {/* Signature and Stamp */}

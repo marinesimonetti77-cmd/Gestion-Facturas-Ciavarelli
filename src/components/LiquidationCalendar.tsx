@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { MonthlyLiquidationSchedule, SurgicalCase, Invoice, InvoiceStatus, AttachedDocument } from '../types/surgical';
 import { formatCurrency, CurrencyCode } from '../lib/currency';
-import { getCaseLiquidationStatus } from '../lib/surgicalLogic';
+import { getCaseLiquidationStatus, formatDateDMY } from '../lib/surgicalLogic';
 
 interface LiquidationCalendarProps {
   schedules: MonthlyLiquidationSchedule[];
@@ -59,6 +59,13 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
 
   // Find upcoming estimated settlements
   const estimatedCases = cases.filter(c => c.estimatedSettlementMonth);
+  const dueLiquidationCases = estimatedCases.filter(
+    c => getCaseLiquidationStatus(c).stage === 'DUE_FOR_BILLING'
+  );
+  const dueLiquidationTotal = dueLiquidationCases.reduce(
+    (sum, c) => sum + (c.budgetApprovedAmount || c.estimatedSettlementAmount || c.budgetAmount || 0),
+    0
+  );
 
   // Totals calculation
   const totalExpectedPayment = schedules.reduce((acc, s) => acc + s.expectedPaymentDay20, 0);
@@ -380,8 +387,8 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
                     </span>
                     <span className={`font-mono ${isCobrada ? 'text-emerald-300' : 'text-amber-300'}`}>
                       {isCobrada
-                        ? (inv.actualCollectionDate || inv.expectedCollectionDate)
-                        : (inv.expectedCollectionDate || (isBannerNov ? '20/11/2026' : '20/10/2026'))}
+                        ? formatDateDMY(inv.actualCollectionDate || inv.expectedCollectionDate)
+                        : (formatDateDMY(inv.expectedCollectionDate) || (isBannerNov ? '20/11/2026' : '20/10/2026'))}
                     </span>
                   </div>
                 </div>
@@ -455,7 +462,15 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
             </span>
             Luego de un parte quirúrgico, el sanatorio / obra social demora aproximadamente <strong>3 meses</strong> en auditar y enviar la liquidación médica oficial. Una vez recibida, el Dr. Ciavarelli confecciona la <strong>Factura A</strong> ante ARCA/AFIP para posteriormente gestionar el cobro o reclamar (habitualmente el día 20 del mes).
             <div className="mt-1.5 text-rose-300 font-bold bg-rose-950/70 p-2 rounded-lg border border-rose-500/60">
-              🚨 Casos en Alerta Importante: 4 cirugías de Julio (Quintana, Garcia, Da Cunha, Rodriguez) ya cumplieron los 3 meses de espera y quedaron a la espera de liquidación para poder facturar ($ 3.090.000,00 estimados). ¡Reclamar a los sanatorios!
+              {dueLiquidationCases.length > 0 ? (
+                <>
+                  🚨 Casos con 3 meses cumplidos sin facturar ({dueLiquidationCases.length}):{' '}
+                  {dueLiquidationCases.map(c => `${c.patientName} (Cx ${formatDateDMY(c.surgeryDate)})`).join(', ')} —{' '}
+                  {formatCurrency(dueLiquidationTotal, currency)} estimados a la espera de liquidación. ¡Reclamar a los sanatorios!
+                </>
+              ) : (
+                <>✅ Todos los casos con 3 meses cumplidos ya cuentan con factura emitida o están en auditoría dentro de plazo.</>
+              )}
             </div>
           </div>
         </div>
@@ -464,6 +479,7 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
           {estimatedCases.map(c => {
             const liqAlert = getCaseLiquidationStatus(c);
             const isDue = liqAlert.stage === 'DUE_FOR_BILLING';
+            const isBilled = liqAlert.stage === 'BILLED';
 
             return (
               <div
@@ -472,6 +488,8 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
                 className={`rounded-xl p-4 transition cursor-pointer flex flex-col justify-between space-y-3 border ${
                   isDue
                     ? 'bg-gradient-to-b from-rose-950/30 to-slate-950 border-rose-500/80 shadow-md shadow-rose-950/30 hover:border-rose-400'
+                    : isBilled
+                    ? 'bg-slate-950/80 border-emerald-800/60 hover:border-emerald-500/60'
                     : 'bg-slate-950 border-slate-800 hover:border-purple-500/60'
                 }`}
               >
@@ -484,6 +502,16 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
                     </span>
                     <span className="text-[10px] uppercase tracking-wide bg-rose-900/80 px-2 py-0.5 rounded text-white font-mono">
                       A la espera de liquidación
+                    </span>
+                  </div>
+                ) : isBilled ? (
+                  <div className="bg-emerald-950/50 border border-emerald-700/70 rounded-lg px-2.5 py-1 text-[11px] text-emerald-300 flex items-center justify-between font-semibold">
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Liquidado y facturado</span>
+                    </span>
+                    <span className="text-[10px] font-mono text-emerald-200">
+                      {c.estimatedSettlementMonth}
                     </span>
                   </div>
                 ) : (
@@ -512,21 +540,21 @@ export const LiquidationCalendar: React.FC<LiquidationCalendarProps> = ({
                       Cirujano: {c.surgeonName} · {c.estimatedSurgeryClinic}
                     </span>
                     <span className="text-[11px] text-slate-400 block font-mono">
-                      Fecha Parte Qx: {c.surgeryDate}
+                      Fecha Parte Qx: {formatDateDMY(c.surgeryDate)}
                     </span>
                   </div>
 
-                  <div className="text-right">
-                    <span className={`text-xs font-semibold uppercase px-2 py-0.5 rounded border ${
-                      isDue ? 'text-rose-300 bg-rose-950/90 border-rose-700 font-bold' : 'text-purple-400 bg-purple-950/80 border-purple-800'
+                  <div className="text-right shrink-0">
+                    <span className={`inline-block whitespace-nowrap text-xs font-semibold uppercase px-2 py-0.5 rounded border ${
+                      isDue ? 'text-rose-300 bg-rose-950/90 border-rose-700 font-bold' : isBilled ? 'text-emerald-300 bg-emerald-950/70 border-emerald-700' : 'text-purple-400 bg-purple-950/80 border-purple-800'
                     }`}>
                       {c.estimatedSettlementMonth}
                     </span>
-                    <div className="mt-2 text-base font-bold font-mono text-emerald-400">
+                    <div className="mt-2 text-base font-bold font-mono text-emerald-400 whitespace-nowrap">
                       {formatCurrency(c.budgetApprovedAmount || c.estimatedSettlementAmount || c.budgetAmount || 0, currency)}
                     </div>
                     {c.budgetApprovedAmount !== undefined && c.budgetAmount && c.budgetApprovedAmount !== c.budgetAmount && (
-                      <span className="text-[10px] text-amber-300 font-mono block mt-0.5">
+                      <span className="text-[10px] text-amber-300 font-mono block mt-0.5 whitespace-nowrap">
                         Aprobado final (orig: {formatCurrency(c.budgetAmount, currency)})
                       </span>
                     )}

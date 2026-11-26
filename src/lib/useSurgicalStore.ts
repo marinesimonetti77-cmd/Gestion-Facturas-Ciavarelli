@@ -2,28 +2,44 @@ import { useState, useEffect } from 'react';
 import { SurgicalCase, Invoice, AppSettings, SurgeryStatus, InvoiceStatus, MonthlyLiquidationSchedule, MedicalCertificate } from '../types/surgical';
 import { INITIAL_CASES, INITIAL_INVOICES, INITIAL_SETTINGS, INITIAL_MONTHLY_SCHEDULES, INITIAL_CERTIFICATES } from './mockData';
 
-// Storage keys versioned to v11 to include November 2026 official invoices and settlements (Fac 301, 302, 303)
-const STORAGE_KEY_CASES = 'ciavarelli_hub_cases_v11';
+// Storage keys versioned to v12 to update Fabian Quintana's surgery date (21/08/2026) and November/October liquidation projections
+const STORAGE_KEY_CASES = 'ciavarelli_hub_cases_v12';
 const STORAGE_KEY_INVOICES = 'ciavarelli_hub_invoices_v11';
 const STORAGE_KEY_SETTINGS = 'ciavarelli_hub_settings_v9';
-const STORAGE_KEY_SCHEDULES = 'ciavarelli_hub_schedules_v11';
+const STORAGE_KEY_SCHEDULES = 'ciavarelli_hub_schedules_v12';
 const STORAGE_KEY_CERTIFICATES = 'ciavarelli_hub_certificates_v1';
 
 export function useSurgicalStore() {
   const [cases, setCases] = useState<SurgicalCase[]>(() => {
     try {
-      const savedV11 = localStorage.getItem(STORAGE_KEY_CASES);
-      if (savedV11) {
-        const parsed = JSON.parse(savedV11);
+      const savedV12 = localStorage.getItem(STORAGE_KEY_CASES);
+      if (savedV12) {
+        const parsed = JSON.parse(savedV12);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-      // Migrate from v10 / v9 and ensure Lopez Dorado and Rodriguez Facundo exist
-      const savedPrev = localStorage.getItem('ciavarelli_hub_cases_v10') || localStorage.getItem('ciavarelli_hub_cases_v9');
+      // Migrate from v11 / v10 / v9: apply Quintana 21/08/2026 correction and ensure Lopez Dorado / Rodriguez Facundo exist
+      const savedPrev =
+        localStorage.getItem('ciavarelli_hub_cases_v11') ||
+        localStorage.getItem('ciavarelli_hub_cases_v10') ||
+        localStorage.getItem('ciavarelli_hub_cases_v9');
       if (savedPrev) {
         const parsed = JSON.parse(savedPrev);
         if (Array.isArray(parsed) && parsed.length > 0) {
           const hasLopezDorado = parsed.some((c: SurgicalCase) => c.id === 'case-ciav-lopez-dorado' || c.patientName.includes('LOPEZ DORADO'));
           let migrated = parsed.map((c: SurgicalCase) => {
+            if (c.id === 'case-ciav-001' && c.surgeryDate === '2026-07-29') {
+              const quintanaInit = INITIAL_CASES.find(ic => ic.id === 'case-ciav-001');
+              return {
+                ...c,
+                surgeryDate: '2026-08-21',
+                isSurgeryCompleted: true,
+                liquidationDueDate: '2026-11-19',
+                estimatedSettlementMonth: 'noviembre de 2026',
+                notes: quintanaInit?.notes || c.notes,
+                attachedDocuments: quintanaInit?.attachedDocuments || c.attachedDocuments,
+                updatedAt: '2026-11-25T10:00:00Z',
+              };
+            }
             if (c.id === 'case-ciav-rodriguez-facundo') {
               return {
                 ...c,
@@ -97,33 +113,54 @@ export function useSurgicalStore() {
 
   const [schedules, setSchedules] = useState<MonthlyLiquidationSchedule[]>(() => {
     try {
-      const savedV11 = localStorage.getItem(STORAGE_KEY_SCHEDULES);
-      if (savedV11) {
-        const parsed = JSON.parse(savedV11);
+      const savedV12 = localStorage.getItem(STORAGE_KEY_SCHEDULES);
+      if (savedV12) {
+        const parsed = JSON.parse(savedV12);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-      const savedPrev = localStorage.getItem('ciavarelli_hub_schedules_v10') || localStorage.getItem('ciavarelli_hub_schedules_v9');
+      const savedPrev =
+        localStorage.getItem('ciavarelli_hub_schedules_v11') ||
+        localStorage.getItem('ciavarelli_hub_schedules_v10') ||
+        localStorage.getItem('ciavarelli_hub_schedules_v9');
       if (savedPrev) {
-        const parsed = JSON.parse(savedPrev);
+        const parsed: MonthlyLiquidationSchedule[] = JSON.parse(savedPrev);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          const hasNov = parsed.some((s: MonthlyLiquidationSchedule) => s.monthKey === '2026-11');
-          if (!hasNov) {
-            const novSched = INITIAL_MONTHLY_SCHEDULES.find(s => s.monthKey === '2026-11');
-            if (novSched) {
-              const decIdx = parsed.findIndex((s: MonthlyLiquidationSchedule) => s.monthKey === '2026-12');
-              if (decIdx >= 0) {
-                parsed.splice(decIdx, 0, novSched);
-              } else {
-                parsed.push(novSched);
-              }
+          const octInit = INITIAL_MONTHLY_SCHEDULES.find(s => s.monthKey === '2026-10');
+          const novInit = INITIAL_MONTHLY_SCHEDULES.find(s => s.monthKey === '2026-11');
+          let migrated: MonthlyLiquidationSchedule[] = parsed.map(s => {
+            if (s.monthKey === '2026-10' && octInit) {
+              return {
+                ...s,
+                estimatedLiquidationsCount: octInit.estimatedLiquidationsCount,
+                estimatedLiquidationsAmount: octInit.estimatedLiquidationsAmount,
+                notes: octInit.notes,
+              };
+            }
+            if (s.monthKey === '2026-11' && novInit) {
+              return {
+                ...s,
+                estimatedLiquidationsCount: novInit.estimatedLiquidationsCount,
+                estimatedLiquidationsAmount: novInit.estimatedLiquidationsAmount,
+                notes: novInit.notes,
+              };
+            }
+            return s;
+          });
+          const hasNov = migrated.some(s => s.monthKey === '2026-11');
+          if (!hasNov && novInit) {
+            const decIdx = migrated.findIndex(s => s.monthKey === '2026-12');
+            if (decIdx >= 0) {
+              migrated.splice(decIdx, 0, novInit);
+            } else {
+              migrated.push(novInit);
             }
           }
           try {
-            localStorage.setItem(STORAGE_KEY_SCHEDULES, JSON.stringify(parsed));
+            localStorage.setItem(STORAGE_KEY_SCHEDULES, JSON.stringify(migrated));
           } catch (e) {
             console.error(e);
           }
-          return parsed;
+          return migrated;
         }
       }
       return INITIAL_MONTHLY_SCHEDULES;
@@ -205,7 +242,7 @@ export function useSurgicalStore() {
         if (s.monthKey === '2026-10') {
           const allPaid = pendingOct === 0;
           const updatedNotes = allPaid
-            ? `Todas las facturas de Octubre han sido cobradas (Total: $ ${collectedOct.toLocaleString('es-AR')}). En espera de liquidación CEMET Quintana ($ 1.6M).`
+            ? `Todas las facturas de Octubre han sido cobradas (Total: $ ${collectedOct.toLocaleString('es-AR')}).`
             : s.notes;
 
           if (
@@ -228,8 +265,8 @@ export function useSurgicalStore() {
         if (s.monthKey === '2026-11') {
           const allPaidNov = pendingNov === 0;
           const updatedNovNotes = allPaidNov
-            ? `Todas las facturas de Noviembre han sido cobradas (Total: $ ${collectedNov.toLocaleString('es-AR')}).`
-            : '3 Facturas oficiales emitidas el 10/11 para cobro el 20/11: Fac 301 ($ 81.103), Fac 302 ($ 230.937,22) y Fac 303 ($ 15.801,50). Total: $ 327.841,72.';
+            ? `Todas las facturas de Noviembre han sido cobradas (Total: $ ${collectedNov.toLocaleString('es-AR')}). En espera de liquidación CEMET Quintana ($ 1.600.000 · Cx 21/08, 3 meses cumplidos el 19/11).`
+            : '3 Facturas oficiales emitidas el 10/11 para cobro el 20/11: Fac 301 ($ 81.103), Fac 302 ($ 230.937,22) y Fac 303 ($ 15.801,50). Total: $ 327.841,72. En espera de liquidación CEMET Quintana ($ 1.600.000 · Cx 21/08, 3 meses cumplidos el 19/11).';
 
           if (
             s.withdrawnCollected !== collectedNov ||

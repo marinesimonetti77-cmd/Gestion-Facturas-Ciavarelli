@@ -21,7 +21,8 @@ import {
   Paperclip
 } from 'lucide-react';
 import { SurgicalCase, SurgeryStatus, AttachedDocument } from '../types/surgical';
-import { calculateAge, getCaseLiquidationStatus } from '../lib/surgicalLogic';
+import { calculateAge, getCaseLiquidationStatus, formatDateDMY } from '../lib/surgicalLogic';
+import { DateDMYInput } from './DateDMYInput';
 
 interface SurgicalCasesListProps {
   cases: SurgicalCase[];
@@ -330,7 +331,7 @@ export const SurgicalCasesList: React.FC<SurgicalCasesListProps> = ({
             Luego de un parte quirúrgico, a los <strong>3 meses</strong> se espera que el sanatorio envíe la liquidación médica oficial. Una vez recibida, el profesional puede confeccionar y emitir la <strong>Factura A</strong> (ARCA/AFIP) para luego gestionar el cobro o reclamar (habitualmente el día 20 del mes).
             {dueCount > 0 && (
               <span className="text-rose-300 font-bold block mt-1.5 bg-rose-950/60 p-2 rounded-lg border border-rose-600/60">
-                🚨 Importante: Hay {dueCount} casos de Julio que ya cumplieron los 3 meses y quedaron a la espera de la liquidación de la institución para poder facturar.
+                🚨 Importante: Hay {dueCount} {dueCount === 1 ? 'caso que ya cumplió' : 'casos que ya cumplieron'} los 3 meses y {dueCount === 1 ? 'quedó' : 'quedaron'} a la espera de la liquidación de la institución para poder facturar.
               </span>
             )}
           </div>
@@ -478,12 +479,13 @@ export const SurgicalCasesList: React.FC<SurgicalCasesListProps> = ({
 
                       {/* Date & Time (INLINE EDITABLE) */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <input
-                          type="date"
+                        <DateDMYInput
                           value={c.surgeryDate}
-                          onChange={e => onUpdateDate(c.id, e.target.value)}
-                          className="bg-slate-950 border border-slate-700 hover:border-cyan-500 text-slate-200 rounded-md px-2 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
-                          title="Haga clic para cambiar la fecha de cirugía"
+                          onChange={iso => onUpdateDate(c.id, iso)}
+                          compact
+                          ariaLabel={`Fecha de cirugía de ${c.patientName}`}
+                          title="Haga clic para cambiar la fecha de cirugía (DD/MM/AAAA)"
+                          className="w-28 bg-slate-950 border border-slate-700 hover:border-cyan-500 text-slate-200 rounded-md py-0.5 pl-2 pr-6 text-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 font-mono"
                         />
                         <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-1">
                           <Clock className="w-3 h-3 text-cyan-400" />
@@ -688,7 +690,7 @@ export const SurgicalCasesList: React.FC<SurgicalCasesListProps> = ({
                           <div className="flex-1 leading-snug">
                             <span className="font-bold text-white block">🚨 3 MESES CUMPLIDOS ({liq.daysSinceSurgery} días)</span>
                             <span className="text-[11px] text-rose-200 block mt-0.5">
-                              Parte Qx del {c.surgeryDate}. A la espera de liquidación para emitir Factura A.
+                              Parte Qx del {formatDateDMY(c.surgeryDate)}. A la espera de liquidación para emitir Factura A.
                             </span>
                           </div>
                         </div>
@@ -745,7 +747,7 @@ export const SurgicalCasesList: React.FC<SurgicalCasesListProps> = ({
                         </div>
                         <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-                          <span>{c.surgeryDate} · {c.surgeryTime} hs</span>
+                          <span>{formatDateDMY(c.surgeryDate)} · {c.surgeryTime} hs</span>
                         </div>
                       </div>
 

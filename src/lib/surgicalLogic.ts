@@ -1,6 +1,46 @@
 import type { SurgicalCase, Invoice, SurgeryStatus, InvoiceStatus } from '../types/surgical.ts';
 
 /**
+ * Formats an ISO date string (YYYY-MM-DD or YYYY-MM-DDTHH...) as DD/MM/YYYY.
+ * Returns already-formatted DD/MM/YYYY or non-date strings (e.g. "22 años") unchanged.
+ */
+export function formatDateDMY(dateStr?: string | null): string {
+  if (!dateStr) return '';
+  const trimmed = dateStr.trim();
+  if (!trimmed) return '';
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) return trimmed;
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T|\s)/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  return trimmed;
+}
+
+/**
+ * Parses a DD/MM/YYYY or YYYY-MM-DD string into ISO YYYY-MM-DD. Returns null if invalid/incomplete.
+ */
+export function parseDMYToISO(input?: string | null): string | null {
+  if (!input) return null;
+  const trimmed = input.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const dmyMatch = trimmed.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!dmyMatch) return null;
+  const day = Number(dmyMatch[1]);
+  const month = Number(dmyMatch[2]);
+  const year = Number(dmyMatch[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+}
+
+/**
  * Calculates age in full years from an ISO birth date (YYYY-MM-DD)
  */
 export function calculateAge(birthDateStr: string, currentDate: Date = new Date()): number {
@@ -108,18 +148,23 @@ export interface SurgeryMetrics {
   cancelledCount: number;
   materialsPendingCount: number;
   pendingBudgetsCount: number;
+  dueLiquidationCount: number;
 }
 
 /**
  * Aggregates surgery count metrics
  */
-export function calculateSurgeryMetrics(cases: SurgicalCase[]): SurgeryMetrics {
+export function calculateSurgeryMetrics(
+  cases: SurgicalCase[],
+  referenceDate = new Date().toISOString().split('T')[0]
+): SurgeryMetrics {
   let scheduledCount = 0;
   let inProgressCount = 0;
   let completedCount = 0;
   let cancelledCount = 0;
   let materialsPendingCount = 0;
   let pendingBudgetsCount = 0;
+  let dueLiquidationCount = 0;
 
   for (const c of cases) {
     if (c.status === 'PROGRAMADA' || c.status === 'REPROGRAMADA') scheduledCount++;
@@ -133,6 +178,10 @@ export function calculateSurgeryMetrics(cases: SurgicalCase[]): SurgeryMetrics {
       (!c.surgeryDate && (c.budgetAmount || c.attachedDocuments?.some(d => d.fileType === 'presupuesto')))
     ) {
       pendingBudgetsCount++;
+    }
+
+    if (getCaseLiquidationStatus(c, referenceDate).stage === 'DUE_FOR_BILLING') {
+      dueLiquidationCount++;
     }
 
     if (c.materials && c.materials.length > 0) {
@@ -149,6 +198,7 @@ export function calculateSurgeryMetrics(cases: SurgicalCase[]): SurgeryMetrics {
     cancelledCount,
     materialsPendingCount,
     pendingBudgetsCount,
+    dueLiquidationCount,
   };
 }
 
@@ -224,7 +274,10 @@ export interface CaseLiquidationAlert {
  * Tracks the 3-month postoperative window from surgery date to settlement and invoicing
  * Regla: Luego de un parte qx a los 3 meses se espera el envío de la liquidación para facturar
  */
-export function getCaseLiquidationStatus(c: SurgicalCase, referenceDate = '2026-10-29'): CaseLiquidationAlert {
+export function getCaseLiquidationStatus(
+  c: SurgicalCase,
+  referenceDate = new Date().toISOString().split('T')[0]
+): CaseLiquidationAlert {
   if (c.invoiceId) {
     return {
       stage: 'BILLED',
@@ -269,7 +322,7 @@ export function getCaseLiquidationStatus(c: SurgicalCase, referenceDate = '2026-
       stage: 'DUE_FOR_BILLING',
       message: `📄 Liquidación Sanatorial Recibida (${daysSince} días) · Lista para Factura A`,
       badgeClass: 'bg-amber-950/90 text-amber-200 border-amber-500 font-bold shadow-sm',
-      expectedMonth: c.estimatedSettlementMonth || 'octubre de 2026',
+      expectedMonth: c.estimatedSettlementMonth || 'Próxima liquidación',
       daysSinceSurgery: daysSince,
       monthsSinceSurgery: monthsSince,
       isUrgent: true,
@@ -279,15 +332,15 @@ export function getCaseLiquidationStatus(c: SurgicalCase, referenceDate = '2026-
   }
 
   // The 3-month clinical settlement rule:
-  // If >= 75 days or estimated month is October 2026 or earlier, it has reached or exceeded 3 months!
-  const is3MonthsFulfilled = daysSince >= 75 || (c.estimatedSettlementMonth && c.estimatedSettlementMonth.toLowerCase().includes('octubre'));
+  // Reaches or exceeds 90 days since surgery (3 months)
+  const is3MonthsFulfilled = daysSince >= 90;
 
   if (is3MonthsFulfilled) {
     return {
       stage: 'DUE_FOR_BILLING',
       message: `🚨 ¡3 MESES CUMPLIDOS! (${daysSince} días) · A LA ESPERA DE LIQUIDACIÓN`,
       badgeClass: 'bg-rose-950/90 text-rose-200 border-rose-500 font-bold animate-pulse shadow-sm',
-      expectedMonth: c.estimatedSettlementMonth || 'octubre de 2026',
+      expectedMonth: c.estimatedSettlementMonth || 'Pendiente de liquidación',
       daysSinceSurgery: daysSince,
       monthsSinceSurgery: monthsSince,
       isUrgent: true,
